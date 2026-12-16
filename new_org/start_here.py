@@ -15,6 +15,7 @@ funder's own instructions come first.
 """
 from typing import List, Tuple
 
+from funders.report import KEPT_MARK, LAST_REFRESH, NEW_MARK
 from organization.sheet import NEXT_STEP, NOTES, STATUS, STATUS_MEANINGS, WHO
 
 TAB = "Start here"
@@ -46,7 +47,8 @@ SECTIONS: List[Section] = [
          "Look at the rows marked Applying or Applied. Is each next step still on track?"],
     ]),
     ("Your four columns",
-     "The last four columns of Open grants and Funders to watch. No software writes to them. They are yours.", [
+     "The last four columns of Open grants and Funders to watch. They are yours: no software changes what you "
+     "type in them.", [
         [STATUS,
          "Empty: nobody has looked yet. "
          + " ".join(f"{choice}: {meaning}." for choice, meaning in STATUS_MEANINGS.items())],
@@ -114,9 +116,12 @@ SECTIONS: List[Section] = [
         ["When something changes",
          "Open the grant finder folder in Claude and say what changed. For example: \"Add this funder's page to "
          "our watchlist\", \"We now have audited statements\", or \"Stop listing grants under $1,000\"."],
-        ["The funders list is a snapshot",
-         "Funders to watch and Matching grants show what the IRS returns said on the day this Sheet was set up. "
-         "They do not update by themselves. Only Open grants and the Run log change each week."],
+        ["Refreshing the funders list",
+         "Funders to watch and Matching grants show what IRS returns said when they were made, and they do not "
+         "update by themselves. About once a year, open the grant finder folder in Claude and say \"refresh the "
+         "funders list\". Your four columns stay beside the same funders. Afterwards a column called "
+         f"\"{LAST_REFRESH}\" says \"{NEW_MARK}\" beside funders that are new, and \"{KEPT_MARK}\" beside "
+         "funders that left the list but stay, at the bottom, because your team wrote about them."],
     ]),
 ]
 

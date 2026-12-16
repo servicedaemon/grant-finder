@@ -82,19 +82,25 @@ def private_foundation_eins(state: str) -> Set[str]:
     })
 
 
-def filings_newest_first(eins: Set[str], years: Iterable[int]) -> Dict[str, List[IndexRow]]:
-    """Every 990-PF these foundations e-filed in the given index years, newest first, by EIN."""
+def index_rows(eins: Set[str], year: int) -> List[IndexRow]:
+    """Every 990-PF these foundations e-filed that the IRS indexed in one year.
+
+    Raises urllib.error.HTTPError with code 404 for a year whose index the
+    IRS has not published yet."""
+    url = INDEX_URL.format(year=year)
+    return _retrying(lambda: [
+        IndexRow(row["EIN"], row["OBJECT_ID"], row["TAX_PERIOD"])
+        for row in _csv_rows(url)
+        if row["RETURN_TYPE"] == "990PF" and row["EIN"] in eins
+    ])
+
+
+def newest_first(rows: Iterable[IndexRow]) -> Dict[str, List[IndexRow]]:
+    """Each foundation's filings, newest first, by EIN."""
     found: Dict[str, Set[IndexRow]] = defaultdict(set)
-    for year in years:
-        url = INDEX_URL.format(year=year)
-        rows = _retrying(lambda: [
-            IndexRow(row["EIN"], row["OBJECT_ID"], row["TAX_PERIOD"])
-            for row in _csv_rows(url)
-            if row["RETURN_TYPE"] == "990PF" and row["EIN"] in eins
-        ])
-        for row in rows:
-            found[row.ein].add(row)
-    return {ein: sorted(rows, key=newness, reverse=True) for ein, rows in found.items()}
+    for row in rows:
+        found[row.ein].add(row)
+    return {ein: sorted(filings, key=newness, reverse=True) for ein, filings in found.items()}
 
 
 def newness(row: IndexRow):

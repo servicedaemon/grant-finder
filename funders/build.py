@@ -4,12 +4,15 @@ Run from the project folder:
     python3 -m funders.build              New York, each foundation's newest readable filing
     python3 -m funders.build --limit 50   quick trial on 50 foundations
 
-Safe to re-run: filings already read are skipped, missing ones are retried.
+Safe to re-run: filings already read are skipped, missing ones are retried,
+and filings published since the last run are read. That is how the funders
+list gets newer filings before a refresh (funders/refresh.py).
 """
 from __future__ import annotations
 
 import argparse
 import datetime
+import urllib.error
 from concurrent.futures import ThreadPoolExecutor
 from typing import Callable, List, Optional, Set, Tuple, Union
 
@@ -23,6 +26,30 @@ FILINGS_TO_TRY = 3
 
 Outcome = Union[Filing, str]  # a filing, or store.MISSING / an error status
 Fetch = Callable[[str], Optional[bytes]]
+IndexReader = Callable[[Set[str], int], List[IndexRow]]
+
+
+def recent_years(today: datetime.date) -> List[int]:
+    """The IRS index years worth reading: this year's and the two before."""
+    return [today.year, today.year - 1, today.year - 2]
+
+
+def published_index_rows(eins: Set[str], years: List[int],
+                         read: IndexReader = irs_sources.index_rows) -> Tuple[List[IndexRow], List[int]]:
+    """The index rows for these foundations from every year the IRS has published, and the years it has not."""
+    rows: List[IndexRow] = []
+    unpublished: List[int] = []
+    for year in years:
+        try:
+            rows += read(eins, year)
+        except urllib.error.HTTPError as error:
+            if error.code != 404:
+                raise
+            unpublished.append(year)
+    if len(unpublished) == len(years):
+        raise SystemExit(f"The IRS has published no index for {years}, so nothing could be read. "
+                         f"Name years it has published with --years.")
+    return rows, unpublished
 
 
 def read_filing(row: IndexRow, fetch: Fetch) -> Outcome:
@@ -54,8 +81,8 @@ def read_foundation(candidates: List[IndexRow], already_read: Set[str],
 def main(argv: Optional[List[str]] = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--state", default="NY")
-    parser.add_argument("--years", type=int, nargs="+", default=[2026, 2025, 2024],
-                        help="IRS index years to look through")
+    parser.add_argument("--years", type=int, nargs="+", default=recent_years(datetime.date.today()),
+                        help="IRS index years to look through (default: this year and the two before)")
     parser.add_argument("--workers", type=int, default=12)
     parser.add_argument("--limit", type=int, help="read at most this many foundations")
     args = parser.parse_args(argv)
@@ -65,7 +92,10 @@ def main(argv: Optional[List[str]] = None) -> None:
     eins = irs_sources.private_foundation_eins(args.state)
 
     print(f"2/3 Finding their 990-PF filings in the IRS index for {args.years}...", flush=True)
-    candidates = irs_sources.filings_newest_first(eins, args.years)
+    rows, unpublished = published_index_rows(eins, args.years)
+    for year in unpublished:
+        print(f"    The IRS has not published an index for {year} yet; looking through the others", flush=True)
+    candidates = irs_sources.newest_first(rows)
     print(f"    {len(eins):,} foundations listed; {len(candidates):,} e-filed in those years; "
           f"{len(eins) - len(candidates):,} did not and are left out", flush=True)
 

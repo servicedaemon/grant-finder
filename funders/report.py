@@ -37,8 +37,16 @@ FUNDER_COLUMNS = ["Funder", "EIN", "Based in", "Tax year", "Grants like ours", "
                   "Typical grant", "Largest examples", "How to apply", "How to ask", "Deadlines",
                   "Restrictions", "Contact", "All giving that year", "Grant list", "Filing"]
 GRANT_COLUMNS = ["Funder", "Funder EIN", "Tax year", "Recipient", "City", "Amount", "Purpose"]
+# A refresh of the list (funders/refresh.py) adds this column just before the
+# team's own, to say which funders are new and which stay only for the team's notes.
+LAST_REFRESH = "Last refresh"
+NEW_MARK = "New"
+KEPT_MARK = "Left the list, kept for your notes"
+REFRESHED_FUNDER_COLUMNS = FUNDER_COLUMNS + [LAST_REFRESH]
+EIN_AT = FUNDER_COLUMNS.index("EIN")
 FUNDER_WIDTHS = {"Funder": 34, "Based in": 18, "Largest examples": 46, "How to apply": 20, "How to ask": 60,
-                 "Deadlines": 24, "Restrictions": 40, "Contact": 34, "Grant list": 16, "Filing": 30}
+                 "Deadlines": 24, "Restrictions": 40, "Contact": 34, "Grant list": 16, "Filing": 30,
+                 LAST_REFRESH: 18}
 GRANT_WIDTHS = {"Funder": 34, "Recipient": 34, "City": 16, "Purpose": 50}
 # A foundation's own words about how to ask can run to a page. Rows are kept
 # short enough to scan; clicking a cell shows all of its text.
@@ -121,12 +129,15 @@ def tables(conn: sqlite3.Connection, rule: Rule) -> Tuple[List[Row], List[Row]]:
     return funder_rows(ranked, listed_totals), grant_rows(ranked)
 
 
-def tabs(funders_table: List[Row], grants_table: List[Row]) -> List[xlsx.Tab]:
+def tabs(funders_table: List[Row], grants_table: List[Row], funder_columns: Sequence[str] = FUNDER_COLUMNS,
+         names: Tuple[str, str] = (FUNDERS_TAB, GRANTS_TAB)) -> List[xlsx.Tab]:
     """The two tables as tabs of a workbook, with the team's own columns after the funders."""
-    header, widths, choices = with_team_columns(FUNDER_COLUMNS, FUNDER_WIDTHS)
+    header, widths, choices = with_team_columns(
+        funder_columns, {heading: width for heading, width in FUNDER_WIDTHS.items() if heading in funder_columns})
+    funders_name, grants_name = names
     return [
-        xlsx.Tab(FUNDERS_TAB, header, funders_table, widths, choices, max_lines=LINES_PER_ROW),
-        xlsx.Tab(GRANTS_TAB, GRANT_COLUMNS, grants_table, GRANT_WIDTHS, max_lines=LINES_PER_ROW),
+        xlsx.Tab(funders_name, header, funders_table, widths, choices, max_lines=LINES_PER_ROW),
+        xlsx.Tab(grants_name, GRANT_COLUMNS, grants_table, GRANT_WIDTHS, max_lines=LINES_PER_ROW),
     ]
 
 

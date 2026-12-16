@@ -3,7 +3,8 @@ from __future__ import annotations
 
 from typing import Dict, List, Mapping, Sequence, Tuple
 
-# The last columns of each list belong to the team. No software writes to them.
+# The last columns of each list belong to the team. No software changes what is
+# typed in them; a refresh of the funders list moves them, unchanged, with their funder.
 STATUS, WHO, NEXT_STEP, NOTES = "Your status", "Who has it", "Next step", "Notes"
 TEAM_COLUMNS = [STATUS, WHO, NEXT_STEP, NOTES]
 TEAM_WIDTHS = {STATUS: 16, WHO: 14, NEXT_STEP: 32, NOTES: 40}

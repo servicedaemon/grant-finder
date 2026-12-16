@@ -197,9 +197,10 @@ class GuideTest(unittest.TestCase):
         _, open_grants, funders, grants, run_log = workbook.sheets([], [])
         real = {tab.name for tab in (open_grants, funders, grants, run_log)}
         real.update(*(tab.header for tab in (open_grants, funders, grants, run_log)))
+        real.update(report.REFRESHED_FUNDER_COLUMNS, {report.NEW_MARK, report.KEPT_MARK})  # what a refresh adds
         # Things a person might say to Claude, which are examples and not names of anything.
         said = {"Add this funder's page to our watchlist", "We now have audited statements",
-                "Stop listing grants under $1,000"}
+                "Stop listing grants under $1,000", "refresh the funders list"}
         guide = " ".join(" ".join(row) for row in start_here.ROWS)
         for quoted in re.findall(r'"([^"]+)"', guide):
             self.assertIn(quoted, real | said)
