@@ -21,7 +21,8 @@ One Google Sheet with five tabs:
 | Run log | What each weekly check did, and what it could not read. |
 
 Open grants and Funders to watch end with four columns that are yours: "Your
-status", "Who has it", "Next step" and "Notes". No software writes to them.
+status", "Who has it", "Next step" and "Notes". No software changes what you
+type in them.
 
 ## What you need
 
@@ -148,6 +149,19 @@ To change what counts as "like ours", edit the organization's
 `funder_rule.json` and run the report again. There is no need to rebuild the
 database.
 
+The list in a Sheet does not update by itself. About once a year, open the
+folder in Claude and say "refresh the funders list". Claude follows
+`funders/refresh_steps.md`: it reads newer filings into the database, rebuilds
+the list, and has Google move each row's four team columns to the same
+funder's new row, the way copy and paste does, so nothing the team typed is
+retyped. New funders are marked "New"; a funder that left the list stays at
+the bottom if the team wrote about it; the old tabs are kept, hidden, as a
+backup.
+
+    python3 -m funders.refresh plan --org orgs/<name>       # match the Sheet's rows to the new list
+    python3 -m funders.refresh requests --org orgs/<name>   # the changes, for Google to make in one go
+    python3 -m funders.refresh check --org orgs/<name>      # every team cell beside the same funder?
+
 ### Setup tools
 
 Each prints how to use it when run bare.
@@ -186,8 +200,9 @@ the report only links to its pages for people to open.
 - Only foundations based in the states that have been built. A national
   funder based elsewhere is not picked up until its state is built.
 - Filings do not record a funder's website. Claude looks each one up.
-- The funders list in a Sheet is a snapshot. Refreshing it in place, without
-  losing the team's notes, is not built yet.
+- The funders list in a Sheet does not update by itself; someone has to ask
+  Claude to refresh it. A refresh has been tried twice on one test Sheet,
+  and not yet on a real organization's Sheet.
 - Where few funders have websites a program can read, the watchlist is short.
   The Vermont test ended with six pages, and the state library's own grants
   page refused automated readers.

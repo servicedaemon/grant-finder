@@ -2,14 +2,16 @@
 
 Run from the project folder:  python3 -m unittest discover -s funders -t .
 """
+import datetime
 import tempfile
 import unittest
+import urllib.error
 import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 
 from funders import store, xlsx
-from funders.build import FILINGS_TO_TRY, read_foundation
+from funders.build import FILINGS_TO_TRY, published_index_rows, read_foundation, recent_years
 from funders.irs_sources import IndexRow
 from funders.parse_990pf import Filing, parse_filing
 from funders.fit import Rule
@@ -53,6 +55,35 @@ class ReadFoundationTest(unittest.TestCase):
     def test_gives_up_after_a_few_filings(self):
         many = [IndexRow("123456789", f"20250000000000000{n}", f"20{24 - n}12") for n in range(6)]
         self.assertEqual(len(read_foundation(many, set(), fetch_only(set()))), FILINGS_TO_TRY)
+
+
+def index_published_for(*years):
+    """A stand-in for the IRS index that has one filing for each published year, and answers 404 for others."""
+    def read(eins, year):
+        if year not in years:
+            raise urllib.error.HTTPError(f"index_{year}.csv", 404, "Not Found", {}, None)
+        return [IndexRow("123456789", f"{year}00000000000001", f"{year - 1}12")]
+    return read
+
+
+class IndexYearsTest(unittest.TestCase):
+    def test_the_years_read_move_on_with_the_calendar(self):
+        self.assertEqual(recent_years(datetime.date(2028, 1, 3)), [2028, 2027, 2026])
+
+    def test_a_year_the_irs_has_not_published_yet_is_left_out(self):
+        rows, unpublished = published_index_rows({"123456789"}, [2027, 2026], index_published_for(2026))
+        self.assertEqual([row.tax_period for row in rows], ["202512"])
+        self.assertEqual(unpublished, [2027])
+
+    def test_when_no_year_is_published_nothing_is_built(self):
+        with self.assertRaises(SystemExit):
+            published_index_rows({"123456789"}, [2031, 2030], index_published_for())
+
+    def test_any_other_answer_from_the_irs_is_not_taken_for_an_unpublished_year(self):
+        def refused(eins, year):
+            raise urllib.error.HTTPError("index.csv", 500, "Server Error", {}, None)
+        with self.assertRaises(urllib.error.HTTPError):
+            published_index_rows({"123456789"}, [2026], refused)
 
 
 class StoreTest(unittest.TestCase):
