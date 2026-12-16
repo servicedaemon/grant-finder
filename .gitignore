@@ -1,0 +1,13 @@
+# Each organization's answers, results and Sheet address are private to whoever runs this.
+orgs/
+# The grants database is built on each computer from public IRS filings.
+data/
+# Belt and braces: results never belong in git, wherever they were written.
+*.xlsx
+*.csv
+*.sqlite
+*.log
+__pycache__/
+.DS_Store
+# Claude's per-computer settings (permissions someone granted on their own machine).
+.claude/settings.local.json

@@ -1,0 +1,6 @@
+{
+  "categories": [],
+  "keywords": [],
+  "title_words": [],
+  "notes": "categories: Grants.gov funding category codes, e.g. ENV environment, NR natural resources, CD community development, FN food and nutrition, ELT employment and training, ISS income security and social services, AR arts, ED education, HL health, HO housing, RD regional development, T transportation. keywords: phrases that catch grants filed under other categories. title_words: a keyword hit is kept only when its title has one of these words; end a word with * to also match longer words. A category returns everything filed under it, unfiltered, so for a small or local cause start with keywords alone. Capitals or lowercase: it makes no difference."
+}

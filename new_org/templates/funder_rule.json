@@ -1,0 +1,9 @@
+{
+  "state": "",
+  "cause_words": [],
+  "skip_phrases": [],
+  "skip_recipients": [],
+  "cities": [],
+  "peer_names": [],
+  "notes": "state: the two-letter state the organization works in. cause_words: plain words for the cause, as they appear in grant recipients' names or grant purposes; each is matched as a whole word, so list singular and plural, or end a word with * to match longer words too (garden* finds gardens and gardening). skip_phrases: streets or neighborhoods that contain a cause word without meaning it (park ave*, park slope); only the phrase is set aside, and the rest of the name or purpose can still match. skip_recipients: organizations that are not like us however their grants are worded, such as a famous institution or a hospital that shares the word; any part of the name, in capitals; a recipient containing it never counts. cities: leave empty to count recipients anywhere in the state, or list the cities to count, written as filings write them. peer_names: similar organizations, in capitals and only the distinctive part; a grant to a peer always counts. Capitals or lowercase: it makes no difference anywhere in this file."
+}
