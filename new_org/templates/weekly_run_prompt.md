@@ -68,9 +68,9 @@ Never write to J or to any column after it (J is a formula; the columns after it
 
    Keys are as in step 3. Do not record a federal grant that is only too early to judge (announced with no details yet); leave it to come back next week.
 
-7. Log the run. Read 'Run log'!A:A; the next free row is the number of rows returned, plus 1. With one update_values call write to 'Run log'!A<row>:C<row>: today's date as YYYY-MM-DD, the number of rows added, and a note of a few sentences: pages that failed to load or have moved, leads for a person to check, and any existing row whose deadline is within 14 days, or whose deadline, amount or rules now read differently on the funder's page. If the Run log has no earlier row dated this month, add a reminder of the watchlist's "A person has to check these" section, if it lists anything.
+7. Log the run. Read 'Run log'!A:A; the next free row is the number of rows returned, plus 1. With one update_values call write to 'Run log'!A<row>:C<row>: today's date as YYYY-MM-DD, the number of rows added, and a note of a few sentences, written for the volunteer who reads it (everyday words; no file names, commands or technical terms): pages that failed to load or have moved, leads for a person to check, and any existing row whose deadline is within 14 days, or whose deadline, amount or rules now read differently on the funder's page. If the Run log has no earlier row dated this month, add a reminder of the watchlist's "A person has to check these" section, if it lists anything.
 
-8. Finish with a short report in your reply: rows added (funder, program, deadline), candidates skipped and why in a line each, and everything you put in the run log note. If nothing is new, say so in one line.
+8. Finish with a short report in your reply, in the same everyday words: rows added (funder, program, deadline), candidates skipped and why in a line each, and everything you put in the run log note. If nothing is new, say so in one line.
 
 ## Limits
 

@@ -71,9 +71,10 @@ PLAN = "plan.json"
 TABS = "tabs.json"
 REQUESTS = "requests.json"
 
-# A kept row's long text would make it fill the screen, as in report.LINES_PER_ROW.
+# A kept row's long text would make it fill the screen, so it is cut like the
+# workbook's rows, to report.LINES_PER_ROW lines.
 PIXELS_PER_POINT = 4 / 3  # Sheets sizes rows in pixels; the workbook sizes them in points
-KEPT_ROW_PIXELS = round(report.LINES_PER_ROW * xlsx.LINE_HEIGHT * PIXELS_PER_POINT)
+KEPT_ROW_PIXELS = round(xlsx.cut_row_height(report.LINES_PER_ROW) * PIXELS_PER_POINT)
 
 
 class Fate(Enum):

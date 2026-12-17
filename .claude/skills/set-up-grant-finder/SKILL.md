@@ -13,9 +13,10 @@ a list of questions only they can answer. After that a short weekly check
 keeps the Sheet current.
 
 Expect about an hour of your work and ten to fifteen minutes of theirs. Tell
-them that at the start. Work through the steps in order. Say in a line what
-each step is for before you start it, in plain words, and keep going without
-asking permission except where a step says "ask first".
+them that at the start. Work through the steps in order. Talk with them the
+way the project's CLAUDE.md says. Say in a line what each step is for before
+you start it, and keep going without asking permission except where a step
+says "ask first".
 
 If a setup was started earlier and stopped (a usage limit, a closed laptop),
 don't start over. Read what is already in `orgs/<name>/` and carry on from
@@ -294,8 +295,8 @@ Build the workbook:
 
     python3 -m new_org.workbook orgs/<name>
 
-Then ask: "Ready for me to create a Google Sheet called '<Organization>: grant
-finder' in your Google Drive? It stays private to you until you share it."
+Then ask: "Can I go ahead and make a Google Sheet called '<Organization>: grant
+finder' in your Google Drive? Only you can see it until you share it."
 
 **With a Google Drive tool.** Upload `orgs/<name>/out/grant_finder.xlsx` with
 the tool that creates a file, giving a title, the content type
@@ -320,7 +321,7 @@ back with the Sheet's address, pick up here.
 The Sheet's id is the long run of letters and digits between `/d/` and `/edit`
 in its address. With a Google Sheets tool:
 
-- Read `'Start here'!A1:B3`, `'Open grants'!A1:N1`, `'Funders to watch'!A1:C3`
+- Read `'Start here'!B1:C3`, `'Open grants'!A1:N1`, `'Funders to watch'!A1:C3`
   and `'Run log'!A1:C1` to confirm the tabs arrived.
 - Write one cell, `'Open grants'!J1`, with this formula. It replaces the
   heading "Days left" with a formula that shows the same heading and counts
@@ -373,7 +374,7 @@ they say no or not yet, skip to step 8.
 
 ## Step 8. Hand over
 
-Finish with a short summary in plain words:
+Finish with a short, friendly summary in your own words:
 
 - The Sheet's link, and that it is private until they share it. If there is
   no Sheet yet: where the workbook is (`orgs/<name>/out/grant_finder.xlsx`),
@@ -386,13 +387,14 @@ Finish with a short summary in plain words:
   deadlines.
 - The "Not known yet" questions, since their answers decide which grants are
   really open to them.
-- How to change things: edit `watchlist.md` to add a funder's page, edit
-  `funder_rule.json` to change what counts as similar work, or ask you to.
+- How to change things: open this folder in Claude any time and say what
+  changed, like a funder to add or a new rule about grant sizes.
 - Where to begin: the Sheet's "Start here" tab says what to do with each
   kind of lead. Point them to it; don't repeat it. If they ask what to do
   first, you may say which leads look nearest and best matched and why, but
   the deciding, the contacting and the writing are theirs.
-- The four columns that are theirs, on "Open grants" and "Funders to watch":
-  "Your status" (a dropdown), "Who has it", "Next step" and "Notes". No
-  software ever writes to them.
+- The four columns at the end of "Open grants" and "Funders to watch" are
+  their team's: "Your status" (a dropdown), "Who has it", "Next step" and
+  "Notes". The grant finder never changes what they type there, and when
+  they refresh the funders list, what they typed stays with the same funder.
 - What this does not do: it never writes or sends applications.

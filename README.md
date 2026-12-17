@@ -1,12 +1,13 @@
 # Grant finder
 
-A free, open-source tool that helps a small nonprofit find funding leads. You
-open this folder in Claude, answer some questions about your organization,
-and get a Google Sheet that a short weekly check keeps current. The tool is
-free; Claude, which does the work, needs a paid plan.
+A free tool that helps small nonprofits find grants. Open this folder in
+Claude, answer a few questions about your group, and you get a Google Sheet
+of funders and open grants that a quick weekly check keeps up to date. The
+grant finder is free and open source; Claude, which does the work, needs a
+paid plan.
 
-It is a finder. It never writes or sends applications, and every row it gives
-you is a lead for a person to check on the funder's own page.
+It only finds leads. It never writes or sends applications, and
+you should check every row on the funder's own page before you count on it.
 
 ## What you get
 
@@ -14,15 +15,15 @@ One Google Sheet with five tabs:
 
 | Tab | What is in it |
 |---|---|
-| Start here | What to do with each kind of lead, in plain words. |
-| Open grants | Calls for applications that are open now or soon, with the deadline, who can apply and a link. The weekly check adds new ones. |
-| Funders to watch | Private foundations that have paid for work like yours, from their yearly IRS filings: how much, to whom, and whether they take applications. |
+| Start here | What to do with each kind of lead. Read it first. |
+| Open grants | Grants you could apply for now or soon, with the deadline, who can apply and a link. The weekly check adds new ones. |
+| Funders to watch | Private foundations that have given money to groups like yours, from their yearly tax returns: how much, to whom, and whether they take applications. |
 | Matching grants | The individual grants behind that list. |
 | Run log | What each weekly check did, and what it could not read. |
 
-Open grants and Funders to watch end with four columns that are yours: "Your
-status", "Who has it", "Next step" and "Notes". No software changes what you
-type in them.
+The last four columns on Open grants and Funders to watch are for your team:
+"Your status", "Who has it", "Next step" and "Notes". The grant finder never
+changes what you type there.
 
 ## What you need
 
@@ -74,11 +75,17 @@ your `orgs` folder into it.
 
 ### The weekly check
 
-At the end, Claude offers to run the check by itself each week. A scheduled
-check only runs while the Claude app is open and the computer is awake. The
-first run may stop to ask permission for its tools: open the task once, press
-"Run now" and allow them. Or skip scheduling, and any week open this folder
-and type `run the weekly grant check`.
+At the end, Claude offers to run the check by itself each week. It only
+runs while the Claude app is open and the computer is awake. The first time,
+it may stop to ask permission: open the task once, press "Run now" and allow
+what it asks for. Or skip that, and any week open this folder and type
+`run the weekly grant check`.
+
+### Once a year
+
+Funders to watch comes from tax returns, which change about once a year. When
+you want the newer ones, open this folder and type `refresh the funders list`.
+Everything your team typed stays beside the right funder.
 
 ## How far it has been tested
 

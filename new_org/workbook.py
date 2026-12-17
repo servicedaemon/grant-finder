@@ -25,11 +25,14 @@ WORKBOOK_FILE = "grant_finder.xlsx"
 def sheets(funders_table: List[report.Row], grants_table: List[report.Row]) -> List[xlsx.Tab]:
     return [
         xlsx.Tab(start_here.TAB, start_here.COLUMNS, start_here.ROWS, start_here.WIDTHS,
-                 bold_rows=start_here.SECTION_ROWS),
+                 bold_rows=start_here.SECTION_ROWS, page=True, links=start_here.LINKS, color=start_here.COLOR),
         xlsx.Tab(sheet_layout.OPEN_GRANTS_TAB, sheet_layout.OPEN_GRANTS_COLUMNS, [],
-                 sheet_layout.OPEN_GRANTS_WIDTHS, sheet_layout.OPEN_GRANTS_CHOICES),
+                 sheet_layout.OPEN_GRANTS_WIDTHS, sheet_layout.OPEN_GRANTS_CHOICES,
+                 formats=sheet_layout.OPEN_GRANTS_FORMATS, team=sheet_layout.OPEN_GRANTS_TEAM,
+                 blank_row_lines=report.LINES_PER_ROW),
         *report.tabs(funders_table, grants_table),
-        xlsx.Tab(sheet_layout.RUN_LOG_TAB, sheet_layout.RUN_LOG_COLUMNS, [], sheet_layout.RUN_LOG_WIDTHS),
+        xlsx.Tab(sheet_layout.RUN_LOG_TAB, sheet_layout.RUN_LOG_COLUMNS, [], sheet_layout.RUN_LOG_WIDTHS,
+                 formats=sheet_layout.RUN_LOG_FORMATS),
     ]
 
 

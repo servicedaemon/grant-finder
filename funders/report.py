@@ -25,7 +25,7 @@ from funders.fit import Rule, load_rule
 from funders.parse_990pf import (APPLY_INVITE_ONLY, APPLY_NOT_STATED, APPLY_OPEN, Grant,
                                  list_accounts_for_total)
 from organization import folder
-from organization.sheet import with_team_columns
+from organization.sheet import TEAM_COLUMNS, with_team_columns
 
 FUNDERS_TAB = "Funders to watch"
 GRANTS_TAB = "Matching grants"
@@ -41,13 +41,16 @@ GRANT_COLUMNS = ["Funder", "Funder EIN", "Tax year", "Recipient", "City", "Amoun
 # team's own, to say which funders are new and which stay only for the team's notes.
 LAST_REFRESH = "Last refresh"
 NEW_MARK = "New"
-KEPT_MARK = "Left the list, kept for your notes"
+KEPT_MARK = "Off the list, kept for your notes"
 REFRESHED_FUNDER_COLUMNS = FUNDER_COLUMNS + [LAST_REFRESH]
 EIN_AT = FUNDER_COLUMNS.index("EIN")
-FUNDER_WIDTHS = {"Funder": 34, "Based in": 18, "Largest examples": 46, "How to apply": 20, "How to ask": 60,
+FUNDER_WIDTHS = {"Funder": 28, "Based in": 18, "Largest examples": 46, "How to apply": 20, "How to ask": 60,
                  "Deadlines": 24, "Restrictions": 40, "Contact": 34, "Grant list": 16, "Filing": 30,
                  LAST_REFRESH: 18}
-GRANT_WIDTHS = {"Funder": 34, "Recipient": 34, "City": 16, "Purpose": 50}
+GRANT_WIDTHS = {"Funder": 28, "Recipient": 34, "City": 16, "Purpose": 50}
+FUNDER_FORMATS = {"Total to those": "money", "Typical grant": "money", "All giving that year": "money",
+                  "Filing": "link"}
+GRANT_FORMATS = {"Amount": "money"}
 # A foundation's own words about how to ask can run to a page. Rows are kept
 # short enough to scan; clicking a cell shows all of its text.
 LINES_PER_ROW = 4
@@ -88,8 +91,8 @@ def write_csv(path: Path, header: Sequence[str], rows: Iterable[Sequence[Cell]])
 
 def grant_list_note(listed_total: int, funder: store.Funder) -> str:
     if list_accounts_for_total(listed_total, funder.declared_total_paid):
-        return "Complete"
-    return f"Partial: lists ${listed_total:,} of ${funder.declared_total_paid:,} paid"
+        return "Every grant listed"
+    return f"Only ${listed_total:,} of the ${funder.declared_total_paid:,} paid is listed"
 
 
 def funder_rows(ranked: Matches, listed_totals: Dict[store.Funder, int]) -> List[Row]:
@@ -136,8 +139,10 @@ def tabs(funders_table: List[Row], grants_table: List[Row], funder_columns: Sequ
         funder_columns, {heading: width for heading, width in FUNDER_WIDTHS.items() if heading in funder_columns})
     funders_name, grants_name = names
     return [
-        xlsx.Tab(funders_name, header, funders_table, widths, choices, max_lines=LINES_PER_ROW),
-        xlsx.Tab(grants_name, GRANT_COLUMNS, grants_table, GRANT_WIDTHS, max_lines=LINES_PER_ROW),
+        xlsx.Tab(funders_name, header, funders_table, widths, choices, max_lines=LINES_PER_ROW,
+                 formats={h: shown for h, shown in FUNDER_FORMATS.items() if h in header}, team=TEAM_COLUMNS),
+        xlsx.Tab(grants_name, GRANT_COLUMNS, grants_table, GRANT_WIDTHS, max_lines=LINES_PER_ROW,
+                 formats=GRANT_FORMATS),
     ]
 
 

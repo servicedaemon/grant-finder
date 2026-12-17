@@ -7,7 +7,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from funders import irs_sources, report
+import xml.etree.ElementTree as ET
+
+from funders import irs_sources, report, xlsx
 from funders.fit import load_rule
 from new_org import lookup, scaffold, start_here, weekly_prompt, workbook
 from open_grants import grants_gov, sheet_layout
@@ -199,8 +201,8 @@ class GuideTest(unittest.TestCase):
         real.update(*(tab.header for tab in (open_grants, funders, grants, run_log)))
         real.update(report.REFRESHED_FUNDER_COLUMNS, {report.NEW_MARK, report.KEPT_MARK})  # what a refresh adds
         # Things a person might say to Claude, which are examples and not names of anything.
-        said = {"Add this funder's page to our watchlist", "We now have audited statements",
-                "Stop listing grants under $1,000", "refresh the funders list"}
+        said = {"Add this funder's page to our watchlist", "We have audited financial statements now",
+                "Stop showing grants under $1,000", "refresh the funders list"}
         guide = " ".join(" ".join(row) for row in start_here.ROWS)
         for quoted in re.findall(r'"([^"]+)"', guide):
             self.assertIn(quoted, real | said)
@@ -231,3 +233,28 @@ class WeeklyInstructionsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WorkbookLooksTest(unittest.TestCase):
+    MAIN = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+
+    def test_every_look_the_real_workbook_names_is_in_its_styles_file(self):
+        funders = [["A FOUNDATION", "12-3456789", "Albany, NY", 2024, 2, 5000, 2500, "A LIBRARY ($3,000)",
+                    "Accepts applications", "By letter.", "None", "None", "A person", 90000, "", "https://x.org"]]
+        sheets = workbook.sheets(funders, [["A FOUNDATION", "12-3456789", 2024, "A LIBRARY", "Albany", 3000, "Books"]])
+        styles = ET.fromstring(xlsx.STYLES)
+        counts = {part: len(styles.find(self.MAIN + part)) for part in ("cellXfs", "dxfs", "fonts", "fills", "borders")}
+        for part, found in counts.items():
+            self.assertEqual(styles.find(self.MAIN + part).get("count"), str(found), part)
+        for look in styles.find(self.MAIN + "cellXfs"):
+            self.assertLess(int(look.get("fontId")), counts["fonts"])
+            self.assertLess(int(look.get("fillId")), counts["fills"])
+            self.assertLess(int(look.get("borderId")), counts["borders"])
+        for tab in sheets:
+            sheet = ET.fromstring(xlsx._sheet_xml(tab))
+            numbers = [int(e.get("s")) for e in sheet.iter() if e.get("s") is not None]
+            numbers += [int(e.get("style")) for e in sheet.iter(self.MAIN + "col")]
+            self.assertTrue(all(n < counts["cellXfs"] for n in numbers), tab.name)
+            self.assertTrue(all(int(r.get("dxfId")) < counts["dxfs"] for r in sheet.iter(self.MAIN + "cfRule")))
+            rows = [int(r.get("r")) for r in sheet.iter(self.MAIN + "row")]
+            self.assertEqual(rows, sorted(set(rows)), tab.name)  # each row once, in order
