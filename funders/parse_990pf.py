@@ -7,9 +7,12 @@ layout; everything downstream works with the dataclasses below.
 """
 from __future__ import annotations
 
+import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from typing import List, Optional
+
+from funders.people import Recipient, paid_to_people
 
 NS = "{http://www.irs.gov/efile}"
 BOM = b"\xef\xbb\xbf"
@@ -27,6 +30,13 @@ APPLY_OPEN = "open"
 APPLY_INVITE_ONLY = "preselected_only"
 APPLY_NOT_STATED = "not_stated"
 APPLY_KINDS = (APPLY_OPEN, APPLY_INVITE_ONLY, APPLY_NOT_STATED)
+
+# The website line is free text: "N/A", "WWW.EXAMPLE.ORG", "HTTPS: EXAMPLE.ORG".
+# An address is a name with a dot and a real ending; the part after it is kept
+# as typed, because a page's address can depend on capitals.
+WEB_ADDRESS = re.compile(r"(?<![\w@.-])((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,})(/[^\s,;]*)?(?![\w@])", re.IGNORECASE)
+# Some foundations name a site that lists every charity instead of their own.
+DIRECTORIES = ("guidestar.org", "guidestar.com", "candid.org", "irs.gov", "propublica.org", "charitiesnys.com")
 
 
 class NotA990PF(ValueError):
@@ -54,6 +64,7 @@ class Grant:
     amount: int  # whole dollars
     purpose: str
     kind: str  # PAID or FUTURE
+    to_person: bool = False  # a scholarship, fellowship or prize, not a grant to an organization
 
 
 @dataclass(frozen=True)
@@ -84,6 +95,7 @@ class Filing:
     apply: ApplyPolicy
     grants: List[Grant]
     declared_total_paid: Optional[int]  # the foundation's own total, when it gives one
+    website: str  # a link to the foundation's own site; empty when it names none
 
     @property
     def listed_total_paid(self) -> int:
@@ -121,7 +133,19 @@ def parse_filing(xml_bytes: bytes) -> Filing:
         apply=_apply_policy(supplementary),
         grants=_grants(supplementary),
         declared_total_paid=_declared_total_paid(form, supplementary),
+        website=website_address(_text(form, "StatementsRegardingActyGrp/WebsiteAddressTxt")),
     )
+
+
+def website_address(typed: str) -> str:
+    """The link a foundation's website line points to, or "" when it names no site of its own."""
+    found = WEB_ADDRESS.search(typed)
+    if not found:
+        return ""
+    host, page = found.group(1).lower(), (found.group(2) or "").rstrip("/.")
+    if any(host == site or host.endswith("." + site) for site in DIRECTORIES):
+        return ""
+    return f"https://{host}{page}"
 
 
 def _declared_total_paid(form: ET.Element, supplementary: Optional[ET.Element]) -> Optional[int]:
@@ -134,9 +158,11 @@ def _declared_total_paid(form: ET.Element, supplementary: Optional[ET.Element]) 
 def _grants(supplementary: Optional[ET.Element]) -> List[Grant]:
     if supplementary is None:
         return []
+    listed = [(kind, node) for tag, kind in GRANT_GROUPS for node in supplementary.findall(NS + tag)]
+    recipients = [_recipient(node) for _, node in listed]
     return [
         Grant(
-            recipient=_business_name(node, "RecipientBusinessName") or _text(node, "RecipientPersonNm"),
+            recipient=recipient.name,
             city=_text(node, "RecipientUSAddress/CityNm") or _text(node, "RecipientForeignAddress/CityNm"),
             state=_text(node, "RecipientUSAddress/StateAbbreviationCd"),
             # A grant with no amount counts as $0; list_accounts_for_total then
@@ -144,10 +170,17 @@ def _grants(supplementary: Optional[ET.Element]) -> List[Grant]:
             amount=_whole_number(_text(node, "Amt") or "0", "grant amount"),
             purpose=_text(node, "GrantOrContributionPurposeTxt"),
             kind=kind,
+            to_person=to_person,
         )
-        for tag, kind in GRANT_GROUPS
-        for node in supplementary.findall(NS + tag)
+        for (kind, node), recipient, to_person in zip(listed, recipients, paid_to_people(recipients))
     ]
+
+
+def _recipient(node: ET.Element) -> Recipient:
+    organization = _business_name(node, "RecipientBusinessName")
+    return Recipient(name=organization or _text(node, "RecipientPersonNm"),
+                     status=_text(node, "RecipientFoundationStatusTxt"),
+                     on_persons_line=not organization)
 
 
 def _apply_policy(supplementary: Optional[ET.Element]) -> ApplyPolicy:

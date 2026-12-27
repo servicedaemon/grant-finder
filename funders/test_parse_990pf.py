@@ -8,7 +8,7 @@ Run from the project folder:  python3 -m unittest discover -s funders -t .
 import unittest
 
 from funders.parse_990pf import (APPLY_NOT_STATED, ApplyPolicy, MalformedFiling, NotA990PF,
-                                 UnsafeXML, list_accounts_for_total, parse_filing)
+                                 UnsafeXML, list_accounts_for_total, parse_filing, website_address)
 
 SAMPLE = b"""\xef\xbb\xbf<?xml version="1.0" encoding="utf-8"?>
 <Return xmlns="http://www.irs.gov/efile" returnVersion="2024v5.0">
@@ -35,6 +35,9 @@ SAMPLE = b"""\xef\xbb\xbf<?xml version="1.0" encoding="utf-8"?>
   </ReturnHeader>
   <ReturnData>
     <IRS990PF>
+      <StatementsRegardingActyGrp>
+        <WebsiteAddressTxt>WWW.EXAMPLEFOUNDATION.ORG</WebsiteAddressTxt>
+      </StatementsRegardingActyGrp>
       <SupplementaryInformationGrp>
         <ApplicationSubmissionInfoGrp>
           <RecipientPersonNm>JANE DOE EXECUTIVE DIRECTOR</RecipientPersonNm>
@@ -115,6 +118,11 @@ class ParseFilingTest(unittest.TestCase):
         # A country code is not a US state: "CA" here is Canada, not California.
         self.assertEqual(student.state, "")
 
+    def test_a_grant_to_a_person_is_marked_and_one_to_an_organization_is_not(self):
+        named = parse_filing(SAMPLE.replace(b"A SCHOLARSHIP STUDENT", b"PARK JANE"))
+        self.assertEqual([(g.recipient, g.to_person) for g in named.grants],
+                         [("NEIGHBORHOOD SOUP KITCHEN", False), ("PARK JANE", True), ("COMMUNITY PANTRY INC", False)])
+
     def test_grants_approved_for_later_are_kept_apart_from_grants_paid(self):
         future = [g for g in self.filing.grants if g.kind == "future"]
         self.assertEqual([g.recipient for g in future], ["COMMUNITY PANTRY INC"])
@@ -178,6 +186,33 @@ class ParseFilingTest(unittest.TestCase):
         )
         with self.assertRaises(UnsafeXML):
             parse_filing(hostile)
+
+
+class WebsiteTest(unittest.TestCase):
+    """The website line is free text. Every example here is the shape of a real entry."""
+
+    def test_the_filing_carries_the_foundations_own_website(self):
+        self.assertEqual(parse_filing(SAMPLE).website, "https://www.examplefoundation.org")
+
+    def test_a_filing_without_the_line_has_no_website(self):
+        without = SAMPLE.replace(b"<WebsiteAddressTxt>WWW.EXAMPLEFOUNDATION.ORG</WebsiteAddressTxt>", b"")
+        self.assertEqual(parse_filing(without).website, "")
+
+    def test_addresses_are_tidied_into_links_that_open(self):
+        for typed, link in (("EPNY.NET", "https://epny.net"),
+                            ("HTTPS://KINNECT.ORG/", "https://kinnect.org"),
+                            ("HTTPS://WWW.EAGLE.ORG/CONTACT", "https://www.eagle.org/CONTACT"),
+                            ("HTTPS: WINROW.WORDPRESS.COM", "https://winrow.wordpress.com"),
+                            ("SEE WWW.EXAMPLE.ORG.", "https://www.example.org")):
+            self.assertEqual(website_address(typed), link)
+
+    def test_words_that_are_not_an_address_are_left_out(self):
+        for typed in ("", "N/A", "NA", "NONE", "NOT APPLICABLE", "INFO@EXAMPLE.ORG", "N.A."):
+            self.assertEqual(website_address(typed), "", typed)
+
+    def test_a_site_that_lists_every_charity_is_not_the_foundations_own(self):
+        for typed in ("GUIDESTAR.ORG", "WWW.GUIDESTAR.ORG", "IRS.GOV CHARITIES SEARCH", "WWW.CANDID.ORG", "WWW.CHARITIESNYS.COM"):
+            self.assertEqual(website_address(typed), "", typed)
 
 
 if __name__ == "__main__":

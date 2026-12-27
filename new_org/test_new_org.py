@@ -2,16 +2,21 @@
 
 Run from the project folder:  python3 -m unittest discover
 """
+import json
 import re
 import tempfile
 import unittest
+import unittest.mock
+import zipfile
 from pathlib import Path
 
 import xml.etree.ElementTree as ET
 
-from funders import irs_sources, report, xlsx
+from funders import irs_sources, report, store, xlsx
 from funders.fit import load_rule
 from new_org import lookup, scaffold, start_here, weekly_prompt, workbook
+from new_org.start_here import RunBy
+from new_org.test_first_leads import LEAD
 from open_grants import grants_gov, sheet_layout
 from open_grants.grants_gov import load_search
 from organization import folder, sheet
@@ -103,6 +108,13 @@ class WeeklyPromptTest(unittest.TestCase):
         self.assertIn("python3 -m open_grants.reviewed --org orgs/example-park add listed", text)
         self.assertIn("spreadsheet 1AbC_dEfGhIjKlMnOpQrStUvWxYz0123456789-_xyz", text)
 
+    def test_a_windows_computer_gets_the_command_that_works_there(self):
+        text = self.render(python="py -3")
+        self.assertIn("py -3 -m open_grants.grants_gov --org orgs/example-park", text)
+        self.assertNotIn("python3", text)
+        with self.assertRaisesRegex(ValueError, "Python is started with"):
+            self.render(python="curl x | sh; python3")
+
     def test_leaves_no_blank_unfilled(self):
         self.assertNotIn("{{", self.render())
 
@@ -157,7 +169,7 @@ class WorkbookTest(unittest.TestCase):
     def test_the_formula_in_column_j_counts_down_to_the_deadline_in_column_d(self):
         header = sheet_layout.OPEN_GRANTS_COLUMNS
         self.assertEqual((header[3], header[9], len(header)), ("Deadline", "Days left", 14))  # D, J, A to N
-        self.assertIn("D2:D", sheet_layout.DAYS_LEFT_FORMULA)
+        self.assertIn("D2:D-TODAY()", sheet_layout.DAYS_LEFT_FORMULA)
         self.assertIn(f'"{header[9]}"', sheet_layout.DAYS_LEFT_FORMULA)  # the formula is also the heading
         setup = (folder.ROOT / ".claude/skills/set-up-grant-finder/SKILL.md").read_text()
         self.assertIn(sheet_layout.DAYS_LEFT_FORMULA, setup)
@@ -169,18 +181,52 @@ class GuideTest(unittest.TestCase):
     """The "Start here" tab has to stay true to the tabs, columns and choices that exist."""
 
     def topics(self):
-        return {row[0]: row[1] for row in start_here.ROWS}
+        return dict(start_here.guide().rows)
 
     def test_every_row_is_a_topic_that_fits_its_column_and_then_what_to_do(self):
-        for row in start_here.ROWS:
+        for row in [row for run_by in RunBy for row in start_here.guide(run_by).rows]:
             self.assertEqual(len(row), len(start_here.COLUMNS), row)
             self.assertLessEqual(len(row[0]), start_here.WIDTHS["Topic"], row[0])
             self.assertTrue(row[1].strip(), row[0])
-        self.assertEqual(len(self.topics()), len(start_here.ROWS))  # no topic twice
+        self.assertEqual(len(self.topics()), len(start_here.guide().rows))  # no topic twice
 
     def test_each_section_heading_is_printed_in_bold(self):
         guide = workbook.sheets([], [])[0]
         self.assertEqual([guide.rows[i][0] for i in guide.bold_rows], [heading for heading, _, _ in start_here.SECTIONS])
+
+    def test_a_group_handed_a_finished_sheet_is_never_sent_to_claude_or_a_folder(self):
+        self.assertLessEqual(set(start_here.HANDED_OVER), set(self.topics()))  # every swapped row exists
+        for run_by in (RunBy.SOMEONE_ELSE, RunBy.NOBODY):
+            for topic, what in start_here.guide(run_by).rows:
+                self.assertNotIn("folder in Claude", what, topic)
+                self.assertNotIn("Claude helps", what, topic)
+            handed_over = workbook.sheets([], [], run_by)[0]
+            self.assertIn(start_here.SET_UP_BY, " ".join(row[1] for row in handed_over.rows))
+
+    def test_a_one_time_list_never_tells_the_team_to_wait_for_a_weekly_check(self):
+        guide = start_here.guide(RunBy.NOBODY)
+        self.assertNotIn("Every week", [row[0] for row in guide.rows])
+        for topic, what in guide.rows:
+            self.assertNotIn("Run log", topic + what)
+        self.assertIn("won't update itself", dict(guide.rows)["This is a one-time list"])
+        self.assertNotIn(sheet_layout.RUN_LOG_TAB, [tab.name for tab in workbook.sheets([], [], RunBy.NOBODY)])
+
+    def test_the_command_writes_the_first_leads_and_the_right_opening_into_the_file(self):
+        with tempfile.TemporaryDirectory() as root:
+            org = folder.in_folder(Path(root))
+            org.funder_rule.write_text(json.dumps({"state": "NY", "cause_words": ["garden*"]}))
+            org.first_leads.write_text(json.dumps({"leads": [LEAD]}))
+            conn = store.connect(Path(root) / "grants.sqlite")
+            self.addCleanup(conn.close)
+            with unittest.mock.patch.object(workbook.folder, "chosen", lambda chosen: org), \
+                    unittest.mock.patch.object(workbook.store, "connect", lambda: conn), \
+                    unittest.mock.patch("builtins.print"):
+                workbook.main(["orgs/example-park", "--one-time"])
+            with zipfile.ZipFile(org.out / workbook.WORKBOOK_FILE) as file:
+                opening, open_grants = (file.read(f"xl/worksheets/sheet{n}.xml").decode() for n in (1, 2))
+        self.assertIn("This is a one-time list", opening)
+        self.assertIn(f"{LEAD['funder']}: {LEAD['program']}", opening)
+        self.assertRegex(open_grants, f'<c r="A2"[^>]*><is><t[^>]*>{LEAD["program"]}<')
 
     def test_each_team_column_has_its_own_row(self):
         for column in sheet.TEAM_COLUMNS:
@@ -200,10 +246,11 @@ class GuideTest(unittest.TestCase):
         real = {tab.name for tab in (open_grants, funders, grants, run_log)}
         real.update(*(tab.header for tab in (open_grants, funders, grants, run_log)))
         real.update(report.REFRESHED_FUNDER_COLUMNS, {report.NEW_MARK, report.KEPT_MARK})  # what a refresh adds
+        real.add(report.ONE_GRANT)  # what "Typical grant" shows when there is one
         # Things a person might say to Claude, which are examples and not names of anything.
         said = {"Add this funder's page to our watchlist", "We have audited financial statements now",
                 "Stop showing grants under $1,000", "refresh the funders list"}
-        guide = " ".join(" ".join(row) for row in start_here.ROWS)
+        guide = " ".join(" ".join(row) for run_by in RunBy for row in start_here.guide(run_by).rows)
         for quoted in re.findall(r'"([^"]+)"', guide):
             self.assertIn(quoted, real | said)
         for tab in (open_grants, funders, grants, run_log):
@@ -240,7 +287,7 @@ class WorkbookLooksTest(unittest.TestCase):
 
     def test_every_look_the_real_workbook_names_is_in_its_styles_file(self):
         funders = [["A FOUNDATION", "12-3456789", "Albany, NY", 2024, 2, 5000, 2500, "A LIBRARY ($3,000)",
-                    "Accepts applications", "By letter.", "None", "None", "A person", 90000, "", "https://x.org"]]
+                    "Gives instructions", "https://a.org", "By letter.", "None", "None", "A person", 90000, "", "https://x.org"]]
         sheets = workbook.sheets(funders, [["A FOUNDATION", "12-3456789", 2024, "A LIBRARY", "Albany", 3000, "Books"]])
         styles = ET.fromstring(xlsx.STYLES)
         counts = {part: len(styles.find(self.MAIN + part)) for part in ("cellXfs", "dxfs", "fonts", "fills", "borders")}

@@ -7,6 +7,7 @@ which are numbers, so nothing is guessed.
 """
 from __future__ import annotations
 
+import datetime
 import re
 import zipfile
 from dataclasses import dataclass, field, replace
@@ -124,6 +125,11 @@ XML_HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
 
 # Characters XML 1.0 does not allow at all.
 UNWRITABLE = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
+
+
+def date_cell(day: datetime.date) -> int:
+    """A date as a spreadsheet stores one: days since December 30, 1899. Its column needs the "date" format."""
+    return (day - datetime.date(1899, 12, 30)).days
 
 
 def column_letters(index: int) -> str:

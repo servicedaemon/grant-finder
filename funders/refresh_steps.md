@@ -57,7 +57,9 @@ The organization's state is in `orgs/<name>/funder_rule.json`, under
     python3 -m funders.build --state XX
 
 It reads only what is new since the last build, but a large state can still
-take a while: run it in the background if you can. If it stops partway, run
+take a while: run it in the background if you can. The first time after an
+update of the grant finder it may read every filing once more, to pick up
+something the update added. If it stops partway, run
 it again; it continues where it was. Step 3 refuses until it has finished.
 
 ## Step 2. Read the tab as it is now
@@ -69,7 +71,10 @@ each result in `orgs/<name>/out/refresh/before/`:
 |---|---|
 | `'Funders to watch'!1:1` | `header.json` |
 | `'Funders to watch'!B1:B` | `eins.json` |
-| `'Funders to watch'!Q1:U` | `team.json` |
+| `'Funders to watch'!Q1:ZZ` | `team.json` |
+
+Keep `:ZZ` as it is: Google stops at the tab's last column and says where that
+was, and the program checks that no column was missed.
 
 ## Step 3. The plan
 
@@ -115,7 +120,8 @@ Then:
    the ids of its tabs "Refreshed funders" and "Refreshed grants".
 2. copy_sheet_to_another_spreadsheet for each of the two, into the
    organization's Sheet. They arrive at the end, named something like "Copy
-   of Refreshed funders". The team's tabs are not changed yet.
+   of Refreshed funders". Keep the two ids it returns: they are the only
+   tabs you may delete later. The team's tabs are not changed yet.
 
 ## Step 5. Read again, then make the batch
 
@@ -128,14 +134,14 @@ Sheet with fields `sheets.properties`, and save the result as
 
 If it says the tab changed after the plan was made, someone typed in it. Tell
 the person, delete the two copied tabs (one update_spreadsheet call with a
-`deleteSheet` request for each of their ids; they hold nothing of the team's),
+`deleteSheet` request for each of the two ids from step 4),
 and start again from step 2 when nobody is typing. Never delete any other
 tab.
 
-If it says a tab left from an earlier try is in the way, it means a tab whose
-name contains "Refreshed funders" or "Refreshed grants" from a refresh that
-stopped partway. Delete only that tab, the same way, after checking that its
-name contains one of those two phrases, and run the command again.
+If it says a tab left from an earlier try is in the way, a refresh probably
+stopped partway before. Tell the person the names of the tabs that aren't the
+two you just copied, and delete one only if they say it can go: a team can
+have a tab of its own with a name like that. Then run the command again.
 
 ## Step 6. Apply it
 

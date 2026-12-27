@@ -23,6 +23,7 @@ class OrgFolder:
     watchlist: Path  # the funder pages the weekly check re-reads
     funder_rule: Path  # which past grants count as "work like ours"
     federal_search: Path  # what to ask Grants.gov for
+    first_leads: Path  # the few checked leads "Start here" opens with; may not exist
     reviewed: Path  # opportunities the weekly check has already judged
     out: Path  # tables written for the Google Sheet
 
@@ -34,6 +35,7 @@ def in_folder(folder: Path) -> OrgFolder:
         watchlist=folder / "watchlist.md",
         funder_rule=folder / "funder_rule.json",
         federal_search=folder / "federal_search.json",
+        first_leads=folder / "first_leads.json",
         reviewed=folder / "reviewed.json",
         out=folder / "out",
     )

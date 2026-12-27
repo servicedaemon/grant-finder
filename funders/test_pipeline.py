@@ -2,18 +2,21 @@
 
 Run from the project folder:  python3 -m unittest discover -s funders -t .
 """
+import dataclasses
 import datetime
+import sqlite3
 import tempfile
 import unittest
+import unittest.mock
 import urllib.error
 import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 
-from funders import store, xlsx
+from funders import build, report, store, xlsx
 from funders.build import FILINGS_TO_TRY, published_index_rows, read_foundation, recent_years
 from funders.irs_sources import IndexRow
-from funders.parse_990pf import Filing, parse_filing
+from funders.parse_990pf import PAID, Filing, Grant, parse_filing
 from funders.fit import Rule
 from funders.report import grant_list_note, missing_state_note, spreadsheet_safe, tables
 from funders.test_parse_990pf import SAMPLE
@@ -106,6 +109,52 @@ class StoreTest(unittest.TestCase):
         amounts = sorted(grant.amount for _, grant in store.paid_grants(self.conn))
         self.assertEqual(amounts, [5000, 40000])
 
+    def test_a_database_from_before_websites_were_read_is_brought_up_to_date(self):
+        path = Path(self.folder.name) / "earlier.sqlite"
+        website_line, = [line for line in store.SCHEMA.splitlines() if line.strip().startswith("website TEXT")]
+        earlier = sqlite3.connect(str(path))
+        earlier.executescript(store.SCHEMA.replace(website_line, "").replace("declared_total_paid INTEGER,", "declared_total_paid INTEGER"))
+        earlier.execute("INSERT INTO filings VALUES (?,?,?,'ok','THE EXAMPLE FOUNDATION','NEW YORK','NY',2024,"
+                        "'preselected_only','','','','',NULL)", (OLDER.object_id, OLDER.ein, OLDER.tax_period))
+        earlier.commit()
+        earlier.close()
+
+        conn = store.connect(path)
+        self.addCleanup(conn.close)
+        self.assertTrue(store.has_filings(conn))
+        self.assertEqual(store.fully_read_object_ids(conn), set())  # so the next build reads it once more
+        (funder, _), = store.funders(conn)
+        self.assertEqual(funder.website, "")
+        store.save_filing(conn, OLDER, parse_filing(SAMPLE))
+        self.assertEqual(store.fully_read_object_ids(conn), {OLDER.object_id})
+        (funder, _), = store.funders(conn)
+        self.assertEqual(funder.website, "https://www.examplefoundation.org")
+
+    def test_grants_read_before_people_were_told_apart_are_read_once_more(self):
+        path = Path(self.folder.name) / "earlier.sqlite"
+        person_line, = [line for line in store.SCHEMA.splitlines() if line.strip().startswith("to_person INTEGER")]
+        earlier = sqlite3.connect(str(path))
+        earlier.executescript(store.SCHEMA.replace(person_line, "").replace("purpose TEXT, kind TEXT,", "purpose TEXT, kind TEXT"))
+        for row in (OLDER, IndexRow("999999999", "202500000000000009", "202412")):  # the second lists no grants
+            earlier.execute("INSERT INTO filings VALUES (?,?,?,'ok','THE EXAMPLE FOUNDATION','NEW YORK','NY',2024,"
+                            "'preselected_only','','','','',NULL,'')", (row.object_id, row.ein, row.tax_period))
+        earlier.execute("INSERT INTO grants VALUES (?,'PARK JANE','NEW YORK','NY',1000,'','paid')", (OLDER.object_id,))
+        earlier.commit()
+        earlier.close()
+
+        conn = store.connect(path)
+        self.addCleanup(conn.close)
+        self.assertEqual(store.fully_read_object_ids(conn), {"202500000000000009"})
+        (_, unread), = store.paid_grants(conn)
+        self.assertFalse(unread.to_person)  # until then it shows as before
+        store.save_filing(conn, OLDER, parse_filing(SAMPLE))
+        self.assertIn(OLDER.object_id, store.fully_read_object_ids(conn))
+
+    def test_a_failed_second_reading_does_not_lose_a_filing_already_read(self):
+        store.save_filing(self.conn, OLDER, parse_filing(SAMPLE))
+        store.save_unreadable(self.conn, OLDER, store.MISSING)
+        self.assertEqual(len(list(store.funders(self.conn))), 1)
+
     def test_coverage_counts_foundations_we_could_not_read(self):
         store.save_unreadable(self.conn, NEWEST, store.MISSING)
         lines = store.coverage(self.conn)
@@ -122,6 +171,38 @@ class StoreTest(unittest.TestCase):
         store.mark_state_built(self.conn, "NY", "2026-12-09")
         self.assertEqual(store.built_states(self.conn), ["NY", "WY"])
         self.assertEqual(store.coverage(self.conn)[-1], "States built: NY, WY")
+
+    def build(self, **stand_ins):
+        """Run a full build over one foundation, with the downloads replaced."""
+        filing = parse_filing(SAMPLE)
+        replaced = {"published_index_rows": lambda eins, years: ([OLDER], []),
+                    "read_foundation": lambda rows, already_read: [(OLDER, filing)], **stand_ins}
+        with unittest.mock.patch.multiple(build, **replaced), \
+                unittest.mock.patch.object(build.irs_sources, "private_foundation_eins", lambda state: {OLDER.ein}), \
+                unittest.mock.patch.object(store, "connect", lambda: self.conn), \
+                unittest.mock.patch("builtins.print"):
+            build.main(["--state", "NY"])
+
+    def test_a_build_cut_off_while_saving_keeps_what_was_there_before(self):
+        store.save_filing(self.conn, OLDER, parse_filing(SAMPLE))
+        self.conn.execute("UPDATE filings SET website = NULL")  # read before websites were, so it is read again
+        self.conn.commit()
+        before = len(list(store.paid_grants(self.conn)))
+        self.conn.execute("CREATE TRIGGER full BEFORE INSERT ON grants BEGIN SELECT RAISE(ABORT, 'disk full'); END")
+        with self.assertRaisesRegex(sqlite3.Error, "disk full"):
+            self.build()
+        self.assertEqual(len(list(store.paid_grants(self.conn))), before)
+        self.assertEqual(store.fully_read_object_ids(self.conn), set())  # the next build still reads it
+
+    def test_a_state_counts_as_built_only_once_its_latest_build_has_finished(self):
+        self.build()
+        self.assertEqual(store.built_states(self.conn), ["NY"])
+
+        def offline(eins, years):
+            raise OSError("offline")
+        with self.assertRaises(OSError):
+            self.build(published_index_rows=offline)
+        self.assertEqual(store.built_states(self.conn), [])
 
     def test_a_grant_list_shorter_than_the_declared_total_is_called_partial(self):
         hidden = SAMPLE.replace(b"<TotalGrantOrContriPdDurYrAmt>30000<", b"<TotalGrantOrContriPdDurYrAmt>90000<")
@@ -143,7 +224,45 @@ class TablesTest(unittest.TestCase):
         funders_table, grants_table = tables(self.conn, Rule(state="NY", cause_words=("soup kitchen",)))
         self.assertEqual([row[3] for row in grants_table], ["NEIGHBORHOOD SOUP KITCHEN"])
         (funder_row,) = funders_table
-        self.assertEqual(funder_row[4:7], [1, 25000, 25000])  # grants like ours, total, typical
+        shown = dict(zip(report.FUNDER_COLUMNS, funder_row))
+        self.assertEqual((shown["Grants like ours"], shown["Total to those"]), (1, 25000))
+        self.assertEqual(shown["Website"], "https://www.examplefoundation.org")
+
+    def test_a_grant_to_a_person_stays_out_of_the_tables_and_in_the_totals(self):
+        student = SAMPLE.replace(b"A SCHOLARSHIP STUDENT", b"KITCHEN JANE").replace(b"<CountryCd>CA</CountryCd>", b"")
+        student = student.replace(b"RecipientForeignAddress", b"RecipientUSAddress").replace(
+            b"<CityNm>TORONTO</CityNm>", b"<CityNm>ALBANY</CityNm><StateAbbreviationCd>NY</StateAbbreviationCd>")
+        store.save_filing(self.conn, OLDER, parse_filing(student))
+        funders_table, grants_table = tables(self.conn, Rule(state="NY", cause_words=("kitchen",)))
+        self.assertEqual([row[3] for row in grants_table], ["NEIGHBORHOOD SOUP KITCHEN"])
+        shown = dict(zip(report.FUNDER_COLUMNS, funders_table[0]))
+        self.assertEqual((shown["Grants like ours"], shown["All giving that year"]), (1, 30000))
+
+    def test_all_giving_is_what_the_return_says_was_paid_when_its_list_comes_up_short(self):
+        short = parse_filing(SAMPLE)
+        listed = sum(grant.amount for grant in short.grants if grant.kind == PAID)
+        store.save_filing(self.conn, OLDER, dataclasses.replace(short, declared_total_paid=listed + 10000))
+        rows, _ = tables(self.conn, Rule(state="NY", cause_words=("soup kitchen",)))
+        shown = dict(zip(report.FUNDER_COLUMNS, rows[0]))
+        self.assertEqual(shown["All giving that year"], listed + 10000)
+        self.assertIn(f"Only ${listed:,}", shown["Grant list"])
+
+    def test_a_usual_amount_is_shown_only_when_there_is_more_than_one_grant_to_go_by(self):
+        def grants(*amounts):
+            return [Grant("A PARK", "NEW YORK", "NY", amount, "", PAID) for amount in amounts]
+        self.assertEqual(report.typical_grant(grants(5000)), report.ONE_GRANT)
+        self.assertEqual(report.typical_grant(grants(1000, 3000, 9000)), 3000)
+        self.assertEqual(report.typical_grant(grants(0, 1000, 3000)), 2000)  # a grant with no amount says nothing
+        self.assertEqual(report.typical_grant(grants(0, 0)), report.NO_AMOUNT)
+
+    def test_funders_whose_grants_are_too_big_for_the_group_come_after_the_rest(self):
+        big = SAMPLE.replace(b"<Amt>25000</Amt>", b"<Amt>90000</Amt>")
+        store.save_filing(self.conn, IndexRow("999999999", "202600000000000009", "202512"), parse_filing(big))
+        def order(**income):
+            rows, _ = tables(self.conn, Rule(state="NY", cause_words=("soup kitchen",), **income))
+            return [row[report.EIN_AT] for row in rows]
+        self.assertEqual(order(), ["999999999", OLDER.ein])  # income not known: the most money first, as before
+        self.assertEqual(order(yearly_income=100000), [OLDER.ein, "999999999"])
 
     def test_says_so_when_the_organizations_own_state_has_not_been_built(self):
         note = missing_state_note(Rule(state="CA", cause_words=("park",)), built=["NY"])

@@ -34,7 +34,7 @@ GRANTS_TAB = "Matching grants"
 # funder across the two tables, and lets a later refresh find the same row
 # again even if a foundation changes its name.
 FUNDER_COLUMNS = ["Funder", "EIN", "Based in", "Tax year", "Grants like ours", "Total to those",
-                  "Typical grant", "Largest examples", "How to apply", "How to ask", "Deadlines",
+                  "Typical grant", "Largest examples", "How to apply", "Website", "How to ask", "Deadlines",
                   "Restrictions", "Contact", "All giving that year", "Grant list", "Filing"]
 GRANT_COLUMNS = ["Funder", "Funder EIN", "Tax year", "Recipient", "City", "Amount", "Purpose"]
 # A refresh of the list (funders/refresh.py) adds this column just before the
@@ -44,22 +44,29 @@ NEW_MARK = "New"
 KEPT_MARK = "Off the list, kept for your notes"
 REFRESHED_FUNDER_COLUMNS = FUNDER_COLUMNS + [LAST_REFRESH]
 EIN_AT = FUNDER_COLUMNS.index("EIN")
-FUNDER_WIDTHS = {"Funder": 28, "Based in": 18, "Largest examples": 46, "How to apply": 20, "How to ask": 60,
-                 "Deadlines": 24, "Restrictions": 40, "Contact": 34, "Grant list": 16, "Filing": 30,
+FUNDER_WIDTHS = {"Funder": 28, "Based in": 18, "Largest examples": 46, "How to apply": 20, "Website": 30,
+                 "How to ask": 60, "Deadlines": 24, "Restrictions": 40, "Contact": 34,
+                 "All giving that year": 16, "Grant list": 16, "Filing": 30,
                  LAST_REFRESH: 18}
 GRANT_WIDTHS = {"Funder": 28, "Recipient": 34, "City": 16, "Purpose": 50}
 FUNDER_FORMATS = {"Total to those": "money", "Typical grant": "money", "All giving that year": "money",
-                  "Filing": "link"}
+                  "Website": "link", "Filing": "link"}
 GRANT_FORMATS = {"Amount": "money"}
 # A foundation's own words about how to ask can run to a page. Rows are kept
 # short enough to scan; clicking a cell shows all of its text.
 LINES_PER_ROW = 4
 
+# What the tax return says, and no more: of 21 funders whose own pages could be
+# compared in December 2026, 6 no longer did what their return said.
 APPLY_WORDING = {
-    APPLY_OPEN: "Accepts applications",
+    APPLY_OPEN: "Gives instructions",
     APPLY_INVITE_ONLY: "Invite only",
     APPLY_NOT_STATED: "Not stated in filing",
 }
+
+# "Typical grant" when there is no usual amount to show.
+ONE_GRANT = "One past gift"  # one grant shows what they did once
+NO_AMOUNT = "Not listed"
 
 # A page a person can open to read the full filing.
 FUNDER_PAGE = "https://projects.propublica.org/nonprofits/organizations/{ein}"
@@ -95,14 +102,27 @@ def grant_list_note(listed_total: int, funder: store.Funder) -> str:
     return f"Only ${listed_total:,} of the ${funder.declared_total_paid:,} paid is listed"
 
 
+def usual_amount(grants: Sequence[Grant]) -> float:
+    """The middle amount, leaving out grants a filing lists with no amount. 0 when none has one."""
+    return median([g.amount for g in grants if g.amount > 0] or [0])
+
+
+def typical_grant(grants: Sequence[Grant]) -> Cell:
+    amounts = [g.amount for g in grants if g.amount > 0]
+    if not amounts:
+        return NO_AMOUNT
+    return ONE_GRANT if len(amounts) == 1 else int(usual_amount(grants))
+
+
 def funder_rows(ranked: Matches, listed_totals: Dict[store.Funder, int]) -> List[Row]:
     return [
         [funder.name, funder.ein, f"{funder.city}, {funder.state}", funder.tax_year, len(grants),
-         sum(g.amount for g in grants), int(median(g.amount for g in grants)),
+         sum(g.amount for g in grants), typical_grant(grants),
          "; ".join(f"{g.recipient} (${g.amount:,})"
                    for g in sorted(grants, key=lambda g: g.amount, reverse=True)[:3]),
-         APPLY_WORDING[funder.apply.kind], funder.apply.how, funder.apply.deadlines,
-         funder.apply.restrictions, funder.apply.contact, listed_totals[funder],
+         APPLY_WORDING[funder.apply.kind], funder.website, funder.apply.how, funder.apply.deadlines,
+         funder.apply.restrictions, funder.apply.contact,
+         max(listed_totals[funder], funder.declared_total_paid or 0),
          grant_list_note(listed_totals[funder], funder), FUNDER_PAGE.format(ein=funder.ein)]
         for funder, grants in ranked
     ]
@@ -123,11 +143,14 @@ def tables(conn: sqlite3.Connection, rule: Rule) -> Tuple[List[Row], List[Row]]:
     for funder, grant in store.paid_grants(conn):
         if rule.matches(grant):
             matches[funder].append(grant)
-    # Foundations the team can actually apply to come first, then those with
-    # the most matching grants, then the most money.
+    # Foundations whose return says how to apply come first. Among them, any
+    # whose grants are too big for this group go last, then it is the most
+    # matching grants, then the most money. A longer scoring rule was tried on
+    # 115 funders judged by hand (December 2026) and did no better than this.
     ranked = sorted(
         matches.items(),
-        key=lambda item: (item[0].apply.kind != APPLY_OPEN, -len(item[1]), -sum(g.amount for g in item[1])),
+        key=lambda item: (item[0].apply.kind != APPLY_OPEN, rule.too_big(usual_amount(item[1])),
+                          -len(item[1]), -sum(g.amount for g in item[1])),
     )
     return funder_rows(ranked, listed_totals), grant_rows(ranked)
 
@@ -165,7 +188,7 @@ def main(argv: Optional[List[str]] = None) -> None:
         sys.exit(str(error))
 
     conn = store.connect()
-    if not store.read_object_ids(conn):
+    if not store.has_filings(conn):
         sys.exit(f"The grants database is empty. Build it first: python3 -m funders.build --state {rule.state}")
     print("Working from:")
     for line in store.coverage(conn):

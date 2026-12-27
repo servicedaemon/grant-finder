@@ -51,18 +51,23 @@ STAGING_FUNDERS = "Refreshed funders"
 STAGING_GRANTS = "Refreshed grants"
 WORKBOOK = "refreshed_funders.xlsx"
 
-# The two layouts "Funders to watch" can have: as setup made it, and once a
-# refresh has added its column.
+# The layouts "Funders to watch" can have: as setup made it, and once a refresh
+# has added its column.
 SETUP_LAYOUT = tuple(report.FUNDER_COLUMNS + TEAM_COLUMNS)
 REFRESHED_LAYOUT = tuple(report.REFRESHED_FUNDER_COLUMNS + TEAM_COLUMNS)
+# Sheets made before 21 December 2026 have no "Website" column. A refresh gives them one.
+SETUP_LAYOUT_WITHOUT_WEBSITES = tuple(h for h in SETUP_LAYOUT if h != "Website")
+REFRESHED_LAYOUT_WITHOUT_WEBSITES = tuple(h for h in REFRESHED_LAYOUT if h != "Website")
+LAYOUTS = (SETUP_LAYOUT, REFRESHED_LAYOUT, SETUP_LAYOUT_WITHOUT_WEBSITES, REFRESHED_LAYOUT_WITHOUT_WEBSITES)
 
 # What Claude reads from the tab, each saved as the tool returned it. The
 # header is the whole first row, so a column someone added shows up.
-FIRST_TEAM_READ = len(report.FUNDER_COLUMNS)  # column Q: the team's in one layout, the mark in the other
+FIRST_TEAM_READ = min(layout.index(STATUS) for layout in LAYOUTS)  # column Q, the earliest the team's can start
 READS = {
     "header.json": "1:1",
     "eins.json": f"{column_letters(EIN_AT)}1:{column_letters(EIN_AT)}",
-    "team.json": f"{column_letters(FIRST_TEAM_READ)}1:{column_letters(len(REFRESHED_LAYOUT) - 1)}",
+    # Far past any real tab: Google gives back everything up to the tab's last column, and says which that was.
+    "team.json": f"{column_letters(FIRST_TEAM_READ)}1:ZZ",
 }
 # The same reads are saved three times: before the plan, again just before the
 # change (to see that nobody typed in between) and after it, to check.
@@ -195,8 +200,15 @@ def _shown(cell: object) -> str:
     return cell if isinstance(cell, str) else str(cell)
 
 
-def range_values(path: Path, asked: str) -> List[List[str]]:
-    """The values of one range of "Funders to watch", checked to be the range that was asked for."""
+@dataclass(frozen=True)
+class SavedRange:
+    values: List[List[str]]
+    last_column: str  # where the range stopped: the tab's own edge, when it was asked for with no end
+    last_row: str
+
+
+def saved_range(path: Path, asked: str) -> SavedRange:
+    """One range of "Funders to watch", checked to start where the one that was asked for starts."""
     data = _unwrapped(path)
     if not isinstance(data, dict) or "range" not in data:
         raise ValueError(f"{path} does not hold a range read from the Sheet.")
@@ -207,11 +219,22 @@ def range_values(path: Path, asked: str) -> List[List[str]]:
         raise ValueError(f"{path} holds {data['range']}, where it should hold "
                          f"'{report.FUNDERS_TAB}'!{asked}. Read that range and save it there.")
     values = data.get("values", [])  # an empty range comes back with no values at all
-    return [[_shown(cell) for cell in row] for row in values]
+    last_column, last_row = re.match(r"([A-Z]*)(\d*)$", cells.split(":")[-1]).groups()
+    return SavedRange([[_shown(cell) for cell in row] for row in values], last_column, last_row)
+
+
+def _refuse_a_short_team_read(saved: Dict[str, SavedRange]) -> None:
+    """Notes past the end of a short read would be left behind without a word."""
+    team, header, eins = saved["team.json"], saved["header.json"], saved["eins.json"]
+    for what, got, edge in (("column", team.last_column, header.last_column), ("row", team.last_row, eins.last_row)):
+        if got != edge:
+            raise ValueError(f"team.json stops at {what} {got}, and the tab goes on to {what} {edge}. Read "
+                             f"'{report.FUNDERS_TAB}'!{READS['team.json']} again and save it there.")
 
 
 def _layout_problem(header: Tuple[str, ...]) -> str:
-    expected = REFRESHED_LAYOUT if report.LAST_REFRESH in header else SETUP_LAYOUT
+    # Compared with the layout it is closest to, so the message names the column that differs.
+    expected = max(LAYOUTS, key=lambda layout: sum(a == b for a, b in zip(layout, header)))
     for i in range(max(len(header), len(expected))):
         got = header[i] if i < len(header) else ""
         want = expected[i] if i < len(expected) else ""
@@ -225,13 +248,15 @@ def _layout_problem(header: Tuple[str, ...]) -> str:
 
 def read_tab(saved: Path) -> TabRead:
     """The tab as three saved reads show it. Refuses a layout the grant finder did not make."""
-    values = {name: range_values(saved / name, asked) for name, asked in READS.items()}
+    ranges = {name: saved_range(saved / name, asked) for name, asked in READS.items()}
+    values = {name: read.values for name, read in ranges.items()}
     header = tuple(values["header.json"][0]) if values["header.json"] else ()
     while header and not header[-1]:
         header = header[:-1]
-    if header not in (SETUP_LAYOUT, REFRESHED_LAYOUT):
+    if header not in LAYOUTS:
         raise ValueError(_layout_problem(header) + " Put the columns back the way they were, or tell the "
                          "person what differs and stop: the refresh matches columns by place.")
+    _refuse_a_short_team_read(ranges)
     offset = header.index(STATUS) - FIRST_TEAM_READ
     eins, team = values["eins.json"], values["team.json"]
     if not team or tuple(team[0][offset:offset + len(TEAM_COLUMNS)]) != tuple(TEAM_COLUMNS):
@@ -309,7 +334,7 @@ def make_plan(placements: Sequence[Placement], old: TabRead, made_on: str) -> Pl
 # ---- The change, as one batch of Sheets requests ----------------------------------------------
 
 def _runs(pairs: Iterable[Tuple[int, int]]) -> List[Tuple[int, int, int]]:
-    """(from, to) row pairs gathered into (first from, first to, count) wherever both run on together."""
+    """(from, to) pairs of rows or columns gathered into (first from, first to, count) wherever both run on together."""
     runs: List[List[int]] = []
     for old_row, new_row in sorted(pairs):
         if runs and runs[-1][0] + runs[-1][2] == old_row and runs[-1][1] + runs[-1][2] == new_row:
@@ -332,6 +357,11 @@ def _one(tabs: Sequence[TabInfo], what: str, fits) -> TabInfo:
     return found[0]
 
 
+def _is_copy_of(staging: str, title: str) -> bool:
+    """Google names a copy "Copy of X" or "Copy of X 2". A team's own "X budget" is not one."""
+    return re.search(rf"(^|\s){re.escape(staging)}( \d+)?$", title) is not None
+
+
 def backup_title(tab: str, made_on: str, titles: Sequence[str]) -> str:
     """The name an old tab is kept under, hidden, unlike any tab already there."""
     title, n = f"{tab} before {made_on}", 2
@@ -344,8 +374,8 @@ def requests(plan: Plan, tabs: Sequence[TabInfo]) -> List[dict]:
     """Everything that changes in the Sheet, in order. Google applies all of it or none of it."""
     old = _one(tabs, f'named "{report.FUNDERS_TAB}"', lambda title: title == report.FUNDERS_TAB)
     old_grants = _one(tabs, f'named "{report.GRANTS_TAB}"', lambda title: title == report.GRANTS_TAB)
-    new = _one(tabs, f'with "{STAGING_FUNDERS}" in its name', lambda title: STAGING_FUNDERS in title)
-    new_grants = _one(tabs, f'with "{STAGING_GRANTS}" in its name', lambda title: STAGING_GRANTS in title)
+    new = _one(tabs, f'copied from "{STAGING_FUNDERS}"', lambda title: _is_copy_of(STAGING_FUNDERS, title))
+    new_grants = _one(tabs, f'copied from "{STAGING_GRANTS}"', lambda title: _is_copy_of(STAGING_GRANTS, title))
     old_team = plan.old_header.index(STATUS)
     new_team = REFRESHED_LAYOUT.index(STATUS)
     batch = [
@@ -355,10 +385,14 @@ def requests(plan: Plan, tabs: Sequence[TabInfo]) -> List[dict]:
         for a, b, n in _runs((m.old_row, m.new_row) for m in plan.moves)
     ]
     kept = [m for m in plan.moves if m.whole_row]
+    # Column by column under the same heading: the old tab may lack one the new tab has.
+    columns = _runs((plan.old_header.index(heading), i) for i, heading in enumerate(report.FUNDER_COLUMNS)
+                    if heading in plan.old_header)
     for a, b, n in _runs((m.old_row, m.new_row) for m in kept):
-        batch.append({"copyPaste": {"source": _grid(old.sheet_id, a, n, 0, len(report.FUNDER_COLUMNS)),
-                                    "destination": _grid(new.sheet_id, b, n, 0, len(report.FUNDER_COLUMNS)),
-                                    "pasteType": "PASTE_NORMAL"}})
+        batch += [{"copyPaste": {"source": _grid(old.sheet_id, a, n, from_column, width),
+                                 "destination": _grid(new.sheet_id, b, n, to_column, width),
+                                 "pasteType": "PASTE_NORMAL"}}
+                  for from_column, to_column, width in columns]
     for _, b, n in _runs((m.new_row, m.new_row) for m in kept):
         batch.append({"updateDimensionProperties": {
             "range": {"sheetId": new.sheet_id, "dimension": "ROWS", "startIndex": b - 1, "endIndex": b - 1 + n},
