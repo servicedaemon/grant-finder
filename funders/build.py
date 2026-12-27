@@ -88,6 +88,9 @@ def main(argv: Optional[List[str]] = None) -> None:
     args = parser.parse_args(argv)
 
     conn = store.connect()
+    if not args.limit:  # until this build finishes, nobody should take the state's data as up to date
+        store.mark_state_unfinished(conn, args.state.upper())
+        conn.commit()
     print(f"1/3 Listing private foundations in {args.state}...", flush=True)
     eins = irs_sources.private_foundation_eins(args.state)
 
@@ -99,26 +102,25 @@ def main(argv: Optional[List[str]] = None) -> None:
     print(f"    {len(eins):,} foundations listed; {len(candidates):,} e-filed in those years; "
           f"{len(eins) - len(candidates):,} did not and are left out", flush=True)
 
-    already_read = store.read_object_ids(conn)
+    already_read = store.fully_read_object_ids(conn)
     todo = [rows for rows in candidates.values() if rows[0].object_id not in already_read]
     if args.limit:
         todo = todo[: args.limit]
 
     print(f"3/3 Reading {len(todo):,} foundations...", flush=True)
-    try:
-        with ThreadPoolExecutor(max_workers=args.workers) as pool:
-            results = pool.map(lambda rows: read_foundation(rows, already_read), todo)
-            for count, attempts in enumerate(results, start=1):
-                for row, outcome in attempts:
-                    if isinstance(outcome, Filing):
-                        store.save_filing(conn, row, outcome)
-                    else:
-                        store.save_unreadable(conn, row, outcome)
-                if count % 250 == 0:
-                    conn.commit()
-                    print(f"    {count:,} / {len(todo):,}", flush=True)
-    finally:
-        conn.commit()
+    # If saving is cut off, everything since the last commit is undone, so no
+    # filing is left marked as read with its grants missing.
+    with conn, ThreadPoolExecutor(max_workers=args.workers) as pool:
+        results = pool.map(lambda rows: read_foundation(rows, already_read), todo)
+        for count, attempts in enumerate(results, start=1):
+            for row, outcome in attempts:
+                if isinstance(outcome, Filing):
+                    store.save_filing(conn, row, outcome)
+                else:
+                    store.save_unreadable(conn, row, outcome)
+            if count % 250 == 0:
+                conn.commit()
+                print(f"    {count:,} / {len(todo):,}", flush=True)
 
     if not args.limit:  # a limited run reads only part of the state
         store.mark_state_built(conn, args.state.upper(), datetime.date.today().isoformat())

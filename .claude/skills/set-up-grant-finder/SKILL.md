@@ -13,9 +13,10 @@ a list of questions only they can answer. After that a short weekly check
 keeps the Sheet current.
 
 Expect about an hour of your work and ten to fifteen minutes of theirs. Tell
-them that at the start. Work through the steps in order. Say in a line what
-each step is for before you start it, in plain words, and keep going without
-asking permission except where a step says "ask first".
+them that at the start. Work through the steps in order. Talk with them the
+way the project's CLAUDE.md says. Say in a line what each step is for before
+you start it, and keep going without asking permission except where a step
+says "ask first".
 
 If a setup was started earlier and stopped (a usage limit, a closed laptop),
 don't start over. Read what is already in `orgs/<name>/` and carry on from
@@ -26,12 +27,15 @@ is done. Tell the person where you are picking up.
 
 ## Rules that hold in every step
 
-1. **This is a finder.** Never draft, fill in or submit an application, a
-   letter of inquiry or a funder's form, and don't offer to. If the person
-   asks, say why: funders are being flooded with machine-written applications,
-   and their answer is to stop taking unsolicited requests, which hurts small
-   groups most. What you can do is list the facts and documents a funder asks
-   for, so the person can gather them once.
+1. **Help them apply; the words are theirs.** When the person asks about a
+   grant, help them understand it and get ready: what it pays for, who can
+   apply, whether their group seems to fit and why, which facts and
+   documents the funder asks for, the steps and dates, and what reads unclear
+   or missing in a draft they wrote. Never write or fill in an application, a
+   letter of inquiry or a funder's form for them, and never submit anything.
+   If they ask you to write one, say why: funders are being flooded with
+   machine-written applications, and their answer is to stop taking
+   unsolicited requests, which hurts small groups most.
 2. **Only what a funder's own page says.** Every date, amount and eligibility
    line you write into the watchlist or the Sheet must come from the funder's
    own page as you loaded it today, or from the official data this project
@@ -97,8 +101,14 @@ command opens an install window they have to accept, which takes a while; on
 Windows, python.org) and stop there. If the tests fail, show the last lines
 and stop.
 
+If this session was opened on another folder (the person pasted the
+project's link and you downloaded it for them), run every command from the
+project folder, and in step 8 tell them its full location.
+
 Check whether you have Google Drive and Google Sheets tools in this session.
-If you don't, carry on: step 5 has a by-hand route.
+If you don't, tell the person in one line how to add the Google Drive and
+Google Sheets connectors (under the + next to the message box), and carry
+on: step 5 has a by-hand route.
 
 ## Step 1. Learn who is applying
 
@@ -130,9 +140,11 @@ Now learn the rest. Cover each of these, skipping what you already know:
   organization's name, and registration in government grant systems (SAM.gov
   for federal grants, plus any state or city portal).
 - Who has funded them before, from any source.
-- Three to ten similar organizations nearby: groups a funder would see as
-  doing the same kind of work at about the same size. Many people can't name
-  any. That is fine: step 2 finds candidates in the data for them to react to.
+- Similar organizations nearby, if any come to mind: groups a funder would
+  see as doing the same kind of work at about the same size. Ask once and
+  don't press. Step 2 finds candidates in the data for them to react to.
+- What they need money for most right now, and by when. The first leads in
+  step 5 are chosen against this.
 - Anything to leave out: funders they would not take money from, or grants
   too small to be worth the work.
 
@@ -158,6 +170,9 @@ first guess:
   distinctive part of each name. Leave it empty if they named none.
 - `cities`: if they serve one city or county, the city names filings would use.
   Leave empty for a statewide group.
+- `yearly_income`: roughly what they take in each year, as a plain number such
+  as 45000. Funders whose usual grant is half of that or more go lower on the
+  list. Leave it at 0 if they don't know.
 
 Then run the report:
 
@@ -185,6 +200,10 @@ catch things that don't belong, so tune the rule:
      (a hospital or theater that shares the word, a famous institution): add
      a distinctive part of its name to `skip_recipients`. A recipient whose
      name contains it never counts.
+
+   Grants to people (scholarships, prizes) are already left out. If a
+   person's name slips through because it holds a cause word ("Park", "Green"),
+   add it to `skip_recipients` as the row spells it.
 3. If one or two very large institutions make up a big share of the matches,
    they are probably not peers of a small group: a funder of a famous
    institution is rarely a lead for a neighborhood one. Tell the person what
@@ -211,7 +230,8 @@ Read the recipient names it prints: a similar name can be a different
 organization. Add what you find to "Already funded by" in the profile, or
 write that no foundation grant to them was found. Tell the person how many
 funders and matching grants the report ended with and how many of those
-funders accept applications, and be plain about the limits: these are private
+funders' tax returns give instructions for applying, and be plain about the
+limits: some of those have since stopped taking requests; these are private
 foundations based in the states that were built; filings run a year or two
 behind; and a funder marked "Invite only" is someone to get to know, not
 someone to send an application to.
@@ -229,13 +249,15 @@ Where to find candidates:
 1. `new_org/regional/` may hold a starter list for their area. Its entries
    were true on the date shown; load each page again before using any of it.
 2. The report you just made. Open `orgs/<name>/out/funders_to_watch.csv`:
-   it is sorted so that funders whose "How to apply" says "Accepts
-   applications" come first, the ones with the most "Grants like ours" at
-   the top. Take those with two or more, and any that gave to a named peer
-   (see "Largest examples"). Filings don't record a website, so find each
-   one's own site: look for a web address in "How to ask" or an email
-   address in "Contact", and otherwise search for the foundation's exact
-   name and city. Use "Contact" only to find the site; don't copy the
+   it is sorted so that funders whose "How to apply" says "Gives
+   instructions" come first, the ones with the most "Grants like ours" at
+   the top. Take those with two or more, any that gave to a named peer (see
+   "Largest examples"), and the five best with a single grant: one that names
+   the very work they do, at a size they could use. In a test, two of the
+   four leads worth pursuing had only one matching grant. Then find each
+   one's own site: use "Website" if it has one, then look for a web address
+   in "How to ask" or an email address in "Contact", and otherwise search
+   for the foundation's exact name and city. Use "Contact" only to find the site; don't copy the
    person's name into the watchlist or the open-grants rows. Make sure it is the same foundation (name and city match
    the filing), then find its page about applying. Many small foundations
    have no website; leave those on the funders tab and move on.
@@ -290,12 +312,60 @@ they don't come back:
 
 ## Step 5. Create the Google Sheet (ask first)
 
+First choose the leads they should start with. A long list gives a volunteer
+nowhere to begin, so "Start here" opens with a few you have checked. From the
+pages you loaded in steps 3 and 4, pick up to five where all of this is true:
+
+- The funder's own page, loaded today, says how to take a first step now or
+  names the next round. A tax return is not enough.
+- It pays for what they told you they need, where they work, at a size they
+  could use and manage.
+- Nothing on the page rules them out. If one answer from them could, say so
+  in `check_first`.
+- It is new to them, or it is a renewal: a funder that already knows them and
+  has a round coming. A renewal is often the best lead there is. Say which, or
+  ask them in `check_first` when you don't know.
+- You read the funder's guidelines or questions page too, when it has one. The
+  rule that shuts a small group out is often there and nowhere else.
+
+Put the soonest and likeliest first. Two good ones beat five weak ones, and
+none is an honest answer: tell them so, and what stands in the way. Write them
+in `orgs/<name>/first_leads.json`, in everyday words:
+
+    {"leads": [{"funder": "Example Foundation",
+                "program": "Garden Grants",
+                "amount": "Up to $5,000",
+                "deadline": "2027-03-01",
+                "why": "They paid $5,000 for a garden two blocks away in 2024.",
+                "first_step": "Send the short inquiry form on their Apply page.",
+                "check_first": "Do they count a fiscal sponsor's tax letter?",
+                "link": "https://example.org/apply",
+                "checked_on": "2026-12-21"}]}
+
+`deadline` is the day applications close, as YYYY-MM-DD, or a few words when
+the page gives no such day ("Any time", "Opens in January 2027"). If the page
+gives a day but no year, use the next one and say in `first_step` that the
+year isn't confirmed. `amount` is what the page says, or "Not stated".
+`check_first` is the answer most likely to rule them out, asked so that nobody
+can read it backwards: "Are you a chapter of a larger group? If so, you can't
+apply." The same leads become the first rows of
+"Open grants", so the team can write down what it decides about each.
+
+Rule 2 holds here too: every fact comes from the funder's page or the tax
+return, and you say which when it isn't the page you link.
+
 Build the workbook:
 
     python3 -m new_org.workbook orgs/<name>
 
-Then ask: "Ready for me to create a Google Sheet called '<Organization>: grant
-finder' in your Google Drive? It stays private to you until you share it."
+If the person talking to you is setting this up for another group, "Start
+here" should send that group to them, and never to a folder it doesn't have.
+Add `--handed-over` if they will run the weekly check for the group, or
+`--one-time` if it is one finished list with no check after it. Remind them to
+tell the group who else can open the Sheet: whoever made it can read it.
+
+Then ask: "Can I go ahead and make a Google Sheet called '<Organization>: grant
+finder' in your Google Drive? Only you can see it until you share it."
 
 **With a Google Drive tool.** Upload `orgs/<name>/out/grant_finder.xlsx` with
 the tool that creates a file, giving a title, the content type
@@ -320,7 +390,7 @@ back with the Sheet's address, pick up here.
 The Sheet's id is the long run of letters and digits between `/d/` and `/edit`
 in its address. With a Google Sheets tool:
 
-- Read `'Start here'!A1:B3`, `'Open grants'!A1:N1`, `'Funders to watch'!A1:C3`
+- Read `'Start here'!B1:C3`, `'Open grants'!A1:N1`, `'Funders to watch'!A1:C3`
   and `'Run log'!A1:C1` to confirm the tabs arrived.
 - Write one cell, `'Open grants'!J1`, with this formula. It replaces the
   heading "Days left" with a formula that shows the same heading and counts
@@ -339,6 +409,9 @@ Last, write the weekly instructions:
 
     python3 -m new_org.weekly_prompt orgs/<name> --name "Everyday name" \
         --description "a few words that would follow the name" --sheet-id SHEET_ID
+
+If the command that worked here was `python` or `py -3`, add `--python python`
+or `--python "py -3"`, so the weekly check uses the same one.
 
 ## Step 6. The first open-grants check
 
@@ -373,7 +446,7 @@ they say no or not yet, skip to step 8.
 
 ## Step 8. Hand over
 
-Finish with a short summary in plain words:
+Finish with a short, friendly summary in your own words:
 
 - The Sheet's link, and that it is private until they share it. If there is
   no Sheet yet: where the workbook is (`orgs/<name>/out/grant_finder.xlsx`),
@@ -381,18 +454,24 @@ Finish with a short summary in plain words:
   grants" written out for them to paste, and that they should come back and
   say "finish setting up the grant finder" with the Sheet's address.
 - That every row is a lead for a person to check: before anyone relies on a date or
-  a rule, they should read it on the funder's own page, which is linked.
+  a rule, they should read it on the funder's own page.
 - How many funders and how many open grants it holds, and the three nearest
   deadlines.
 - The "Not known yet" questions, since their answers decide which grants are
   really open to them.
-- How to change things: edit `watchlist.md` to add a funder's page, edit
-  `funder_rule.json` to change what counts as similar work, or ask you to.
-- Where to begin: the Sheet's "Start here" tab says what to do with each
-  kind of lead. Point them to it; don't repeat it. If they ask what to do
-  first, you may say which leads look nearest and best matched and why, but
-  the deciding, the contacting and the writing are theirs.
-- The four columns that are theirs, on "Open grants" and "Funders to watch":
-  "Your status" (a dropdown), "Who has it", "Next step" and "Notes". No
-  software ever writes to them.
-- What this does not do: it never writes or sends applications.
+- Where the grant finder's folder is, and that from now on they open that
+  folder in Claude's Code tab: there it knows their setup.
+- How to change things: open this folder in Claude any time and say what
+  changed, like a funder to add or a new rule about grant sizes.
+- Where to begin: "Start with these" at the top of the "Start here" tab, or,
+  if you found none, what stands in the way. The rest of that tab says what
+  to do with each kind of lead. Point them to it; don't repeat it. The
+  deciding, the contacting and the writing are theirs.
+- The four columns at the end of "Open grants" and "Funders to watch" are
+  their team's: "Your status" (a dropdown), "Who has it", "Next step" and
+  "Notes". The weekly check doesn't write there, and when they refresh the
+  funders list, what they typed moves with its funder.
+- That they can keep asking you about any grant on the Sheet, here or any
+  time they open this folder: what it pays for, whether they fit, what to
+  gather and how to apply. You help them get ready; the application's words
+  are theirs.

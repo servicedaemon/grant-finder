@@ -25,7 +25,7 @@ Never write to J or to any column after it (J is a formula; the columns after it
 
 1. Federal grants. Run:
 
-   python3 -m open_grants.grants_gov --org {{ORG}}
+   {{PYTHON}} -m open_grants.grants_gov --org {{ORG}}
 
    It prints, as JSON, federal opportunities not judged before, each with the agency's summary, eligibility note and award range. It is often an empty list. A long summary is cut and ends with "[cut short]": if your judgment rests on the missing part, say so in your report so a person can read the grant's page.
 
@@ -33,7 +33,7 @@ Never write to J or to any column after it (J is a formula; the columns after it
 
 3. What is already known. Read 'Open grants'!A2:I with get_values (dates may come back looking like "Mar 12, 2027" or "2027-03-12"). Then run:
 
-   python3 -m open_grants.reviewed --org {{ORG}} list
+   {{PYTHON}} -m open_grants.reviewed --org {{ORG}} list
 
    A candidate is already known, and you do nothing with it, when either:
    - the Sheet has a row for the same funder and the same program, and that row's deadline is rolling, monthly, or a date that has not passed yet; or
@@ -46,6 +46,8 @@ Never write to J or to any column after it (J is a formula; the columns after it
 5. Write the new rows. If there are none, skip this step.
 
    Find where to write, using the rows you read in step 3: the last filled row is the number of rows get_values returned, plus 1; write starting on the row after it. Stop without writing, and report it, if any returned row before the last one is completely empty, or if the rows would go past row 900: something on the tab is out of place and a person should look.
+
+   Right before writing, read 'Open grants'!A<first row>:N<last row>. Stop without writing, and report it, if anything is there: someone, or another run of this check, has used those rows since step 3.
 
    Write with one update_values call to 'Open grants'!A<first row>:I<last row>:
    - D Deadline: a date as YYYY-MM-DD only when the page gives the date applications close. If the page gives a recurring closing day with no year, use the next one still in the future and say in column E that the page gives no year. A date when applications open is not a deadline: put it in words. Otherwise a few words, such as: Rolling. Or: Opens January 1, 2027; no closing date posted. Or: Opens in January; dates not posted.
@@ -60,17 +62,17 @@ Never write to J or to any column after it (J is a formula; the columns after it
 
 6. Remember what you judged, but only after step 5 succeeded (or there was nothing to write). For every candidate you decided is not a fit:
 
-   python3 -m open_grants.reviewed --org {{ORG}} add skipped "KEY" ["KEY" ...]
+   {{PYTHON}} -m open_grants.reviewed --org {{ORG}} add skipped "KEY" ["KEY" ...]
 
    For every row you added:
 
-   python3 -m open_grants.reviewed --org {{ORG}} add listed "KEY" ["KEY" ...]
+   {{PYTHON}} -m open_grants.reviewed --org {{ORG}} add listed "KEY" ["KEY" ...]
 
    Keys are as in step 3. Do not record a federal grant that is only too early to judge (announced with no details yet); leave it to come back next week.
 
-7. Log the run. Read 'Run log'!A:A; the next free row is the number of rows returned, plus 1. With one update_values call write to 'Run log'!A<row>:C<row>: today's date as YYYY-MM-DD, the number of rows added, and a note of a few sentences: pages that failed to load or have moved, leads for a person to check, and any existing row whose deadline is within 14 days, or whose deadline, amount or rules now read differently on the funder's page. If the Run log has no earlier row dated this month, add a reminder of the watchlist's "A person has to check these" section, if it lists anything.
+7. Log the run. Read 'Run log'!A:A; the next free row is the number of rows returned, plus 1. With one update_values call write to 'Run log'!A<row>:C<row>: today's date as YYYY-MM-DD, the number of rows added, and a note of a few sentences, written for the volunteer who reads it (everyday words; no file names, commands or technical terms): pages that failed to load or have moved, leads for a person to check, and any existing row whose deadline is within 14 days, or whose deadline, amount or rules now read differently on the funder's page. If the Run log has no earlier row dated this month, add a reminder of the watchlist's "A person has to check these" section, if it lists anything.
 
-8. Finish with a short report in your reply: rows added (funder, program, deadline), candidates skipped and why in a line each, and everything you put in the run log note. If nothing is new, say so in one line.
+8. Finish with a short report in your reply, in the same everyday words: rows added (funder, program, deadline), candidates skipped and why in a line each, and everything you put in the run log note. If nothing is new, say so in one line.
 
 ## Limits
 

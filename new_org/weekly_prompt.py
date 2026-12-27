@@ -28,6 +28,9 @@ PROMPT_FILE = "weekly_run_prompt.md"
 # a code block or a second paragraph of "new rules".
 PUNCTUATION = " -'&,.()/:"
 
+# The ways to start Python that setup tries, in order. Windows often lacks the first.
+PYTHONS = ("python3", "python", "py -3")
+
 
 def _plain_line(label: str, text: str, limit: int) -> str:
     text = text.strip()
@@ -37,7 +40,8 @@ def _plain_line(label: str, text: str, limit: int) -> str:
     return text
 
 
-def render(name: str, description: str, org: Path, project: Path, sheet_id: str) -> str:
+def render(name: str, description: str, org: Path, project: Path, sheet_id: str,
+           python: str = PYTHONS[0]) -> str:
     """The instructions with this organization's details filled in.
 
     `org` is the organization's folder as written from the project folder,
@@ -55,6 +59,8 @@ def render(name: str, description: str, org: Path, project: Path, sheet_id: str)
         # SHEET-NOT-CREATED-YET would send every weekly run to a Sheet that isn't there.
         raise ValueError("That is not a real Sheet id. If there is no Sheet yet, "
                          "write the weekly instructions once there is one")
+    if python not in PYTHONS:
+        raise ValueError(f"Python is started with one of: {', '.join(PYTHONS)}")
     files = folder.in_folder(project / org)
     filled = TEMPLATE.read_text(encoding="utf-8")
     for blank, value in {
@@ -65,6 +71,7 @@ def render(name: str, description: str, org: Path, project: Path, sheet_id: str)
         "{{PROFILE}}": str(files.profile),
         "{{WATCHLIST}}": str(files.watchlist),
         "{{SHEET_ID}}": sheet_id,
+        "{{PYTHON}}": python,
     }.items():
         filled = filled.replace(blank, value)
     return filled
@@ -77,6 +84,8 @@ def main(argv: Optional[List[str]] = None) -> None:
     parser.add_argument("--description", required=True,
                         help='a few words after the name, such as "a volunteer group that cares for a city park"')
     parser.add_argument("--sheet-id", required=True, help="the id of its Google Sheet")
+    parser.add_argument("--python", choices=PYTHONS, default=PYTHONS[0],
+                        help="how this computer starts Python (default: python3)")
     args = parser.parse_args(argv)
 
     target = Path(args.org).resolve()
@@ -84,7 +93,8 @@ def main(argv: Optional[List[str]] = None) -> None:
         sys.exit(f"There is no folder {args.org}. Create it with: python3 -m new_org.scaffold {args.org}")
     try:
         inside_project = target.relative_to(folder.ROOT)
-        text = render(args.name, args.description, inside_project, folder.ROOT, args.sheet_id)
+        text = render(args.name, args.description, inside_project, folder.ROOT, args.sheet_id,
+                      args.python)
     except ValueError as error:
         sys.exit(str(error))
     destination = target / PROMPT_FILE

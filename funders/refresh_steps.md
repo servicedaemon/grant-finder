@@ -10,7 +10,7 @@ retyped. What happens to each funder:
 - In both lists: the newer filing's facts, with the team's cells beside them.
 - New to the list: its ranked place, marked "New" in the "Last refresh" column.
 - Left the list, but the team wrote about it: stays at the bottom with the
-  facts it had, marked "Left the list, kept for your notes".
+  facts it had, marked "Off the list, kept for your notes".
 - Left the list with nothing typed beside it: dropped.
 
 The old tabs stay in the Sheet, hidden, as a backup; nothing is deleted.
@@ -18,8 +18,8 @@ About once a year is often enough: foundations file once a year, and filings
 take months to become public.
 
 The person is probably not a developer. Expect about fifteen minutes of your
-work, plus the database update in step 1. Say in a line what each step is
-for, in plain words.
+work, plus the database update in step 1. Talk with them the way the
+project's CLAUDE.md says, and say in a line what each step is for.
 
 ## Rules
 
@@ -57,7 +57,9 @@ The organization's state is in `orgs/<name>/funder_rule.json`, under
     python3 -m funders.build --state XX
 
 It reads only what is new since the last build, but a large state can still
-take a while: run it in the background if you can. If it stops partway, run
+take a while: run it in the background if you can. The first time after an
+update of the grant finder it may read every filing once more, to pick up
+something the update added. If it stops partway, run
 it again; it continues where it was. Step 3 refuses until it has finished.
 
 ## Step 2. Read the tab as it is now
@@ -69,7 +71,10 @@ each result in `orgs/<name>/out/refresh/before/`:
 |---|---|
 | `'Funders to watch'!1:1` | `header.json` |
 | `'Funders to watch'!B1:B` | `eins.json` |
-| `'Funders to watch'!Q1:U` | `team.json` |
+| `'Funders to watch'!Q1:ZZ` | `team.json` |
+
+Keep `:ZZ` as it is: Google stops at the tab's last column and says where that
+was, and the program checks that no column was missed.
 
 ## Step 3. The plan
 
@@ -88,12 +93,12 @@ read. If they differ, a saved read is wrong: save it again from the tool's
 result and run the plan again. A row it missed would lose its team's entries
 from the new tab.
 
-Tell the person what it printed, in plain words: how many funders before and
-after, the new ones, the ones kept for the team's notes, the ones that will
-be dropped, and any note about a row. Then ask: "Ready for me to refresh the
-funders list in your Sheet? Please make sure nobody is typing in 'Funders to
-watch' for the next ten minutes. The old tab stays in the Sheet, hidden, as a
-backup."
+Tell the person what it printed, in a few short lines: how many funders
+before and after, the new ones, the ones kept because their team wrote about
+them, the ones that will drop off, and anything odd about a row. Then ask:
+"Want me to go ahead and refresh your funders list? Ask your team not to type
+in 'Funders to watch' for the next ten minutes or so. I'll keep a hidden copy
+of the old tab, just in case."
 
 ## Step 4. Bring the new tabs into the Sheet (ask first)
 
@@ -115,7 +120,8 @@ Then:
    the ids of its tabs "Refreshed funders" and "Refreshed grants".
 2. copy_sheet_to_another_spreadsheet for each of the two, into the
    organization's Sheet. They arrive at the end, named something like "Copy
-   of Refreshed funders". The team's tabs are not changed yet.
+   of Refreshed funders". Keep the two ids it returns: they are the only
+   tabs you may delete later. The team's tabs are not changed yet.
 
 ## Step 5. Read again, then make the batch
 
@@ -128,14 +134,14 @@ Sheet with fields `sheets.properties`, and save the result as
 
 If it says the tab changed after the plan was made, someone typed in it. Tell
 the person, delete the two copied tabs (one update_spreadsheet call with a
-`deleteSheet` request for each of their ids; they hold nothing of the team's),
+`deleteSheet` request for each of the two ids from step 4),
 and start again from step 2 when nobody is typing. Never delete any other
 tab.
 
-If it says a tab left from an earlier try is in the way, it means a tab whose
-name contains "Refreshed funders" or "Refreshed grants" from a refresh that
-stopped partway. Delete only that tab, the same way, after checking that its
-name contains one of those two phrases, and run the command again.
+If it says a tab left from an earlier try is in the way, a refresh probably
+stopped partway before. Tell the person the names of the tabs that aren't the
+two you just copied, and delete one only if they say it can go: a team can
+have a tab of its own with a name like that. Then run the command again.
 
 ## Step 6. Apply it
 
@@ -165,18 +171,18 @@ the new one. Offer to do it for them, and do it only if they say yes.
 
 ## Step 8. Tell the person
 
-In a few plain lines:
+In a few short lines, in your own words:
 
-- What changed: how many funders now, how many new (marked "New" in the "Last
-  refresh" column), how many kept for their notes ("Left the list, kept for
-  your notes", at the bottom), how many dropped.
-- That their four columns are beside the same funders as before, checked
-  word for word.
-- The backup: the old tabs are hidden in the Sheet as "Funders to watch
-  before <date>" and "Matching grants before <date>". In Google Sheets they
-  are listed under the "All sheets" button at the bottom left. Once the
-  person is happy, they can delete them. Comments pinned to cells and filter
-  views stay on the old tab, and anything that pointed at the old tab now
-  points at the backup.
-- The temporary file "<Organization>: refreshed funders (temporary)" in their
-  Google Drive can be deleted. Move it to the trash only if they ask you to.
+- What changed: how many funders there are now, how many are new (marked
+  "New" in the "Last refresh" column), how many stayed at the bottom because
+  the team wrote about them (marked "Off the list, kept for your notes"), and
+  how many dropped off.
+- That everything their team typed is still beside the same funder. You
+  checked it word for word.
+- Where the old copy is: hidden in the Sheet as "Funders to watch before
+  <date>" and "Matching grants before <date>". They can find both under the
+  "All sheets" button at the bottom left, and delete them once they're happy.
+  If anyone left comments on cells or set up filter views, those stayed with
+  the old copy.
+- That the temporary file "<Organization>: refreshed funders (temporary)" in
+  their Google Drive can go. Move it to the trash only if they ask you to.

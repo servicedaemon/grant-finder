@@ -39,6 +39,13 @@ class RuleTest(unittest.TestCase):
         self.assertTrue(peers_only.matches(grant("NEW YORK COMMON PANTRY INC")))
         self.assertFalse(peers_only.matches(grant("SOME OTHER PANTRY")))
 
+    def test_a_grant_to_a_person_never_matches_by_its_words(self):
+        person = Grant("PARK JANE", "NEW YORK", "NY", 1000, "TO PLANT A COMMUNITY GARDEN", PAID, to_person=True)
+        self.assertFalse(PARKS.matches(person))
+
+    def test_a_peer_the_team_named_is_never_taken_for_a_person(self):
+        self.assertTrue(PARKS.matches(Grant("BRYANT PARK", "NEW YORK", "NY", 1000, "", PAID, to_person=True)))
+
     def test_a_skip_phrase_stops_a_street_or_neighborhood_from_counting(self):
         self.assertFalse(PARKS.matches(grant("PARK AVENUE SYNAGOGUE")))
         self.assertFalse(PARKS.matches(grant("PARK SLOPE CIVIC COUNCIL")))
@@ -83,6 +90,17 @@ class RuleTest(unittest.TestCase):
     def test_the_state_must_be_two_letters(self):
         with self.assertRaisesRegex(ValueError, "state"):
             Rule(state="New York", cause_words=("park",))
+
+    def test_a_yearly_income_that_is_not_a_plain_number_is_refused(self):
+        for bad in ("45,000", "45000", 45000.5, -1, True, None):
+            with self.assertRaisesRegex(ValueError, "yearly_income"):
+                Rule(state="NY", cause_words=("park",), yearly_income=bad)
+
+    def test_a_usual_grant_of_half_a_years_income_is_too_big_to_start_with(self):
+        small = Rule(state="NY", cause_words=("park",), yearly_income=50000)
+        self.assertTrue(small.too_big(25000))
+        self.assertFalse(small.too_big(24999))
+        self.assertFalse(PARKS.too_big(10_000_000))  # income not known: nothing is too big
 
 
 class LoadRuleTest(unittest.TestCase):

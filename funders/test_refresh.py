@@ -140,13 +140,25 @@ class RequestsTest(unittest.TestCase):
         first = copies[0]
         self.assertEqual(first["pasteType"], "PASTE_NORMAL")
         self.assertEqual(first["source"], {"sheetId": 12, "startRowIndex": 3, "endRowIndex": 5,
-                                           "startColumnIndex": 16, "endColumnIndex": 20})
+                                           "startColumnIndex": 17, "endColumnIndex": 21})
         self.assertEqual(first["destination"], {"sheetId": 15, "startRowIndex": 1, "endRowIndex": 3,
-                                                "startColumnIndex": 17, "endColumnIndex": 21})
+                                                "startColumnIndex": 18, "endColumnIndex": 22})
 
     def test_a_tab_refreshed_before_has_the_teams_columns_one_further_along(self):
         batch = refresh.requests(self.plan([Move(4, 2, BLANK, False)], refresh.REFRESHED_LAYOUT), TABS)
-        self.assertEqual(batch[0]["copyPaste"]["source"]["startColumnIndex"], 17)
+        self.assertEqual(batch[0]["copyPaste"]["source"]["startColumnIndex"], 18)
+
+    def test_a_kept_funder_from_a_sheet_without_websites_lands_under_the_right_headings(self):
+        for header in (refresh.SETUP_LAYOUT_WITHOUT_WEBSITES, refresh.REFRESHED_LAYOUT_WITHOUT_WEBSITES):
+            batch = refresh.requests(self.plan([Move(6, 40, BLANK, True)], header), TABS)
+            landed = {}
+            for copy in (r["copyPaste"] for r in batch if "copyPaste" in r):
+                source, to = copy["source"], copy["destination"]
+                self.assertEqual((source["startRowIndex"], source["endRowIndex"]), (5, 6))  # row 6, every block
+                self.assertEqual((to["startRowIndex"], to["endRowIndex"]), (39, 40))
+                for i in range(source["endColumnIndex"] - source["startColumnIndex"]):
+                    landed[refresh.REFRESHED_LAYOUT[to["startColumnIndex"] + i]] = header[source["startColumnIndex"] + i]
+            self.assertEqual(landed, {heading: heading for heading in header if heading != report.LAST_REFRESH})
 
     def test_a_kept_funder_brings_its_whole_row_and_is_kept_short(self):
         batch = refresh.requests(self.plan([Move(6, 40, BLANK, True), Move(8, 41, BLANK, True)]), TABS)
@@ -180,6 +192,13 @@ class RequestsTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "has 2"):
             refresh.requests(self.plan([]), TABS + [TabInfo(17, "Copy of Refreshed funders 2", 7)])
 
+    def test_a_teams_own_tab_with_a_name_like_ours_is_left_alone(self):
+        budget = TabInfo(17, "Refreshed grants budget", 7)
+        self.assertEqual(refresh.requests(self.plan([]), TABS + [budget]), refresh.requests(self.plan([]), TABS))
+        without_ours = [tab for tab in TABS if tab.sheet_id != 16]
+        with self.assertRaisesRegex(ValueError, "the spreadsheet has 0"):
+            refresh.requests(self.plan([]), without_ours + [budget])
+
 
 class SavedReadsTest(unittest.TestCase):
     """What Claude saves from the Sheet, read back."""
@@ -189,7 +208,7 @@ class SavedReadsTest(unittest.TestCase):
         self.addCleanup(self.folder.cleanup)
         self.saved = Path(self.folder.name)
 
-    def save(self, header, eins, team, team_columns="Q1:U"):
+    def save(self, header, eins, team, team_columns="Q1:Z1000"):
         tab = "'Funders to watch'!"
         for name, where, values in (("header.json", "A1:Z1", [header]), ("eins.json", "B1:B1000", eins),
                                     ("team.json", team_columns, team)):
@@ -198,7 +217,8 @@ class SavedReadsTest(unittest.TestCase):
 
     def test_rows_are_read_with_their_numbers_and_short_rows_filled_out(self):
         self.save(list(refresh.SETUP_LAYOUT), [["EIN"], ["111111111"], [], ["043254349"]],
-                  [list(TEAM_COLUMNS), ["Applied", "Sam"], ["", "", "", "a note on an empty row"]])
+                  [["Filing", *TEAM_COLUMNS], ["https://x.org", "Applied", "Sam"],
+                   ["", "", "", "", "a note on an empty row"]])
         tab = refresh.read_tab(self.saved)
         self.assertEqual(tab.rows, (SheetRow(2, "111111111", ("Applied", "Sam", "", "")),
                                     SheetRow(3, "", ("", "", "", "a note on an empty row")),
@@ -206,43 +226,65 @@ class SavedReadsTest(unittest.TestCase):
 
     def test_a_refreshed_tab_is_read_one_column_further_along(self):
         self.save(list(refresh.REFRESHED_LAYOUT), [["EIN"], ["111111111"]],
-                  [[report.LAST_REFRESH, *TEAM_COLUMNS], ["New", "Applied"]])
+                  [["Filing", report.LAST_REFRESH, *TEAM_COLUMNS], ["https://x.org", "New", "Applied"]])
         self.assertEqual(refresh.read_tab(self.saved).rows[0].team, ("Applied", "", "", ""))
 
+    def test_a_sheet_made_before_there_was_a_website_column_can_still_be_refreshed(self):
+        for header, team in ((refresh.SETUP_LAYOUT_WITHOUT_WEBSITES, [[*TEAM_COLUMNS], ["Applied", "Sam"]]),
+                             (refresh.REFRESHED_LAYOUT_WITHOUT_WEBSITES,
+                              [[report.LAST_REFRESH, *TEAM_COLUMNS], ["New", "Applied", "Sam"]])):
+            self.save(list(header), [["EIN"], ["111111111"]], team)
+            self.assertEqual(refresh.read_tab(self.saved).rows[0].team, ("Applied", "Sam", "", ""))
+
     def test_a_column_someone_added_is_refused_by_name(self):
-        self.save(list(refresh.SETUP_LAYOUT) + ["Board contact"], [["EIN"]], [list(TEAM_COLUMNS)])
-        with self.assertRaisesRegex(ValueError, 'Column U .* is headed "Board contact", where the grant finder '
+        self.save(list(refresh.SETUP_LAYOUT) + ["Board contact"], [["EIN"]], [["Filing", *TEAM_COLUMNS]])
+        with self.assertRaisesRegex(ValueError, 'Column V .* is headed "Board contact", where the grant finder '
                                                 "expects no column at all"):
             refresh.read_tab(self.saved)
 
     def test_a_column_moved_or_renamed_is_refused_by_name(self):
         header = list(refresh.SETUP_LAYOUT)
-        header[16] = "Status"
-        self.save(header, [["EIN"]], [list(TEAM_COLUMNS)])
-        with self.assertRaisesRegex(ValueError, 'Column Q .* is headed "Status", where the grant finder expects '
+        header[17] = "Status"
+        self.save(header, [["EIN"]], [["Filing", *TEAM_COLUMNS]])
+        with self.assertRaisesRegex(ValueError, 'Column R .* is headed "Status", where the grant finder expects '
                                                 '"Your status"'):
             refresh.read_tab(self.saved)
 
     def test_text_typed_in_a_column_with_no_heading_is_refused_by_row_and_column(self):
         self.save(list(refresh.SETUP_LAYOUT), [["EIN"], ["111111111"]],
-                  [list(TEAM_COLUMNS), ["Applied", "", "", "", "call Tuesday"]])
-        with self.assertRaisesRegex(ValueError, "Row 2 .* has something in column U, which has no heading"):
+                  [["Filing", *TEAM_COLUMNS], ["https://x.org", "Applied", "", "", "", "call Tuesday"]])
+        with self.assertRaisesRegex(ValueError, "Row 2 .* has something in column V, which has no heading"):
+            refresh.read_tab(self.saved)
+
+    def test_a_team_read_that_stops_short_is_refused_because_notes_past_it_would_be_lost(self):
+        for team_columns, missed in (("Q1:V1000", "stops at column V, and the tab goes on to column Z"),
+                                     ("Q1:Z2", "stops at row 2, and the tab goes on to row 1000")):
+            self.save(list(refresh.REFRESHED_LAYOUT), [["EIN"], ["111111111"]],
+                      [["Filing", report.LAST_REFRESH, *TEAM_COLUMNS]], team_columns=team_columns)
+            with self.assertRaisesRegex(ValueError, missed):
+                refresh.read_tab(self.saved)
+
+    def test_a_note_past_the_last_heading_of_a_refreshed_tab_is_refused(self):
+        self.save(list(refresh.REFRESHED_LAYOUT), [["EIN"], ["111111111"]],
+                  [["Filing", report.LAST_REFRESH, *TEAM_COLUMNS],
+                   ["https://x.org", "", "", "", "", "active note", "call Tuesday"]])
+        with self.assertRaisesRegex(ValueError, "Row 2 .* has something in column W, which has no heading"):
             refresh.read_tab(self.saved)
 
     def test_a_read_of_the_wrong_range_is_refused(self):
-        self.save(list(refresh.SETUP_LAYOUT), [["EIN"]], [list(TEAM_COLUMNS)], team_columns="R1:U1000")
+        self.save(list(refresh.SETUP_LAYOUT), [["EIN"]], [list(TEAM_COLUMNS)], team_columns="R1:Z1000")
         with self.assertRaisesRegex(ValueError, "team.json holds"):
             refresh.read_tab(self.saved)
 
     def test_a_read_that_starts_lower_down_is_refused(self):
-        self.save(list(refresh.SETUP_LAYOUT), [["EIN"]], [list(TEAM_COLUMNS)], team_columns="Q10:U1000")
+        self.save(list(refresh.SETUP_LAYOUT), [["EIN"]], [list(TEAM_COLUMNS)], team_columns="Q10:Z1000")
         with self.assertRaisesRegex(ValueError, "team.json holds"):
             refresh.read_tab(self.saved)
 
     def test_a_long_result_the_app_saved_as_text_is_read_too(self):
         reply = {"range": "'Funders to watch'!B1:B1000", "values": [["EIN"], ["111111111"]]}
         (self.saved / "x.json").write_text(json.dumps([{"type": "text", "text": json.dumps(reply)}]))
-        self.assertEqual(refresh.range_values(self.saved / "x.json", "B1:B"), [["EIN"], ["111111111"]])
+        self.assertEqual(refresh.saved_range(self.saved / "x.json", "B1:B").values, [["EIN"], ["111111111"]])
 
     def test_the_tabs_are_read_from_the_spreadsheets_properties(self):
         reply = {"content": {"sheets": [{"properties": {"sheetId": 7, "title": "Start here", "index": 0}},
@@ -301,9 +343,9 @@ class BeforeAndAfterTest(unittest.TestCase):
 
 class LayoutTest(unittest.TestCase):
     def test_the_reads_cover_the_ein_and_every_column_the_team_can_have(self):
-        self.assertEqual(refresh.READS, {"header.json": "1:1", "eins.json": "B1:B", "team.json": "Q1:U"})
-        self.assertEqual(refresh.SETUP_LAYOUT[16:], tuple(TEAM_COLUMNS))
-        self.assertEqual(refresh.REFRESHED_LAYOUT[16:], (report.LAST_REFRESH, *TEAM_COLUMNS))
+        self.assertEqual(refresh.READS, {"header.json": "1:1", "eins.json": "B1:B", "team.json": "Q1:ZZ"})
+        self.assertEqual(refresh.SETUP_LAYOUT_WITHOUT_WEBSITES[16:], tuple(TEAM_COLUMNS))  # Q, the earliest place
+        self.assertEqual(refresh.REFRESHED_LAYOUT[17:], (report.LAST_REFRESH, *TEAM_COLUMNS))  # V, the last
 
     def test_the_refreshed_tab_has_the_mark_before_the_teams_columns_and_their_dropdown(self):
         funders_tab, grants_tab = report.tabs([], [], report.REFRESHED_FUNDER_COLUMNS,

@@ -11,6 +11,7 @@ its own in a small file, funder_rule.json:
       "skip_recipients": ["CENTRAL PARK CONSERVANCY", "ROSWELL PARK"],
       "cities": ["NEW YORK", "BROOKLYN", "BRONX"],
       "peer_names": ["FRIENDS OF DUANE PARK", "CARL SCHURZ PARK"],
+      "yearly_income": 45000,
       "notes": "anything the team wants to remember about these choices"
     }
 
@@ -56,12 +57,20 @@ class Rule:
     # wherever in the state it is based. Any distinctive part of the name
     # works: "COMMON PANTRY" finds "NEW YORK COMMON PANTRY INC".
     peer_names: Tuple[str, ...] = ()
+    # Roughly what the organization takes in each year, in dollars. It never
+    # decides which grants count, only which funders to look into first: a
+    # $75,000 grant is no guide for a group that runs on $45,000. 0 means not known.
+    yearly_income: int = 0
 
     def __post_init__(self) -> None:
         if not re.fullmatch(r"[A-Z]{2}", self.state):
             raise ValueError(f'"state" must be a two-letter code such as "NY", not {self.state!r}')
         if not self.cause_words and not self.peer_names:
             raise ValueError('The rule has nothing to look for: fill in "cause_words", "peer_names", or both')
+        # True and False count as whole numbers in Python, and neither is an amount.
+        if type(self.yearly_income) is not int or self.yearly_income < 0:
+            raise ValueError('"yearly_income" must be a whole number of dollars with no quotes, commas or '
+                             f"dollar sign, such as 45000, not {self.yearly_income!r}")
         for key in ("cause_words", "skip_phrases"):
             try:
                 words.pattern(getattr(self, key))
@@ -81,11 +90,17 @@ class Rule:
             return False
         if _names_one_of(recipient, self.peer_names):
             return True
+        if grant.to_person:  # after the peers: an organization the team named is never taken for a person
+            return False
         if self.cities and grant.city.strip().upper() not in _capitals(self.cities):
             return False
         wanted = words.pattern(self.cause_words)
         return bool(wanted.search(self._without_skips(grant.recipient))
                     or wanted.search(self._without_skips(grant.purpose)))
+
+    def too_big(self, usual_grant: float) -> bool:
+        """A grant worth half of what the group takes in each year is rarely where it should begin."""
+        return bool(self.yearly_income) and usual_grant >= self.yearly_income / 2
 
     def _without_skips(self, text: str) -> str:
         return words.pattern(self.skip_phrases).sub(" ", text)
@@ -104,8 +119,9 @@ KEYS = {field.name for field in dataclasses.fields(Rule)}
 
 
 def _rule(content: Dict[str, object]) -> Rule:
-    lists = {key: settings.text_list(content, key) for key in KEYS - {"state"}}
-    return Rule(state=str(content.get("state", "")).strip().upper(), **lists)
+    lists = {key: settings.text_list(content, key) for key in KEYS - {"state", "yearly_income"}}
+    return Rule(state=str(content.get("state", "")).strip().upper(),
+                yearly_income=content.get("yearly_income", 0), **lists)
 
 
 def load_rule(path: Path) -> Rule:

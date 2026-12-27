@@ -13,13 +13,13 @@ TEAM_WIDTHS = {STATUS: 16, WHO: 14, NEXT_STEP: 32, NOTES: 40}
 # cell means nobody has looked at the row yet. The "Start here" tab prints
 # these meanings, so a choice cannot be added without being explained.
 STATUS_MEANINGS = {
-    "Looking into it": "someone is reading the funder's page",
-    "Reached out": "you have written to or called the funder",
-    "Applying": "you decided to apply and are writing it",
-    "Applied": "it is sent",
-    "Won": "the funder said yes",
-    "Turned down": "the funder said no",
-    "Not for us": "you checked and it does not fit",
+    "Looking into it": "someone is reading up on it",
+    "Reached out": "you've emailed or called the funder",
+    "Applying": "you're writing the application",
+    "Applied": "it's sent",
+    "Won": "they said yes",
+    "Turned down": "they said no",
+    "Not for us": "you checked, and it isn't a fit",
 }
 STATUS_CHOICES = list(STATUS_MEANINGS)
 

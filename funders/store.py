@@ -27,11 +27,13 @@ CREATE TABLE IF NOT EXISTS filings (
     status TEXT NOT NULL,
     funder TEXT, city TEXT, state TEXT, tax_year INTEGER,
     apply_kind TEXT, apply_how TEXT, apply_deadlines TEXT, apply_restrictions TEXT, apply_contact TEXT,
-    declared_total_paid INTEGER
+    declared_total_paid INTEGER,
+    website TEXT  -- NULL in a filing read before websites were collected; '' when it names none
 );
 CREATE TABLE IF NOT EXISTS grants (
     object_id TEXT NOT NULL REFERENCES filings(object_id),
-    recipient TEXT, city TEXT, state TEXT, amount INTEGER, purpose TEXT, kind TEXT
+    recipient TEXT, city TEXT, state TEXT, amount INTEGER, purpose TEXT, kind TEXT,
+    to_person INTEGER  -- 1 or 0; NULL in a grant read before people were told apart
 );
 -- A state is listed here once a build of all its foundations has finished.
 CREATE TABLE IF NOT EXISTS states_built (state TEXT PRIMARY KEY, finished_on TEXT NOT NULL);
@@ -62,6 +64,7 @@ class Funder:
     tax_year: int
     apply: ApplyPolicy
     declared_total_paid: Optional[int]
+    website: str
 
 
 def error_status(error: Exception) -> str:
@@ -73,12 +76,25 @@ def connect(path: Path = DB_PATH) -> sqlite3.Connection:
     conn = sqlite3.connect(str(path))
     conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA)
+    if "website" not in {column["name"] for column in conn.execute("PRAGMA table_info(filings)")}:
+        conn.execute("ALTER TABLE filings ADD COLUMN website TEXT")
+    if "to_person" not in {column["name"] for column in conn.execute("PRAGMA table_info(grants)")}:
+        conn.execute("ALTER TABLE grants ADD COLUMN to_person INTEGER")
     return conn
 
 
-def read_object_ids(conn: sqlite3.Connection) -> Set[str]:
-    """Filings already read successfully. Missing or failed ones get retried."""
-    return {row["object_id"] for row in conn.execute("SELECT object_id FROM filings WHERE status = ?", (OK,))}
+def has_filings(conn: sqlite3.Connection) -> bool:
+    return conn.execute("SELECT 1 FROM filings WHERE status = ? LIMIT 1", (OK,)).fetchone() is not None
+
+
+def fully_read_object_ids(conn: sqlite3.Connection) -> Set[str]:
+    """Filings a build can skip. Missing or failed ones get retried, and ones
+    read before websites were collected, or before grants to people were told
+    apart, are read once more."""
+    return {row["object_id"] for row in conn.execute(
+        """SELECT object_id FROM filings f WHERE status = ? AND website IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM grants g WHERE g.object_id = f.object_id AND g.to_person IS NULL)""",
+        (OK,))}
 
 
 def save_filing(conn: sqlite3.Connection, row: IndexRow, filing: Filing) -> None:
@@ -87,20 +103,25 @@ def save_filing(conn: sqlite3.Connection, row: IndexRow, filing: Filing) -> None
         """INSERT OR REPLACE INTO filings
            (object_id, ein, tax_period, status, funder, city, state, tax_year,
             apply_kind, apply_how, apply_deadlines, apply_restrictions, apply_contact,
-            declared_total_paid)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            declared_total_paid, website)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
         (row.object_id, row.ein, row.tax_period, OK, filing.funder, filing.city, filing.state,
          filing.tax_year, policy.kind, policy.how, policy.deadlines, policy.restrictions,
-         policy.contact, filing.declared_total_paid),
+         policy.contact, filing.declared_total_paid, filing.website),
     )
     conn.execute("DELETE FROM grants WHERE object_id = ?", (row.object_id,))
     conn.executemany(
-        "INSERT INTO grants (object_id, recipient, city, state, amount, purpose, kind) VALUES (?,?,?,?,?,?,?)",
-        [(row.object_id, g.recipient, g.city, g.state, g.amount, g.purpose, g.kind) for g in filing.grants],
+        "INSERT INTO grants (object_id, recipient, city, state, amount, purpose, kind, to_person)"
+        " VALUES (?,?,?,?,?,?,?,?)",
+        [(row.object_id, g.recipient, g.city, g.state, g.amount, g.purpose, g.kind, int(g.to_person))
+         for g in filing.grants],
     )
 
 
 def save_unreadable(conn: sqlite3.Connection, row: IndexRow, status: str) -> None:
+    """Note a filing that could not be read. One read successfully before stays as it was."""
+    if conn.execute("SELECT 1 FROM filings WHERE object_id = ? AND status = ?", (row.object_id, OK)).fetchone():
+        return
     conn.execute(
         "INSERT OR REPLACE INTO filings (object_id, ein, tax_period, status) VALUES (?,?,?,?)",
         (row.object_id, row.ein, row.tax_period, status),
@@ -111,7 +132,7 @@ def _funder(row: sqlite3.Row) -> Funder:
     policy = ApplyPolicy(row["apply_kind"], row["apply_how"], row["apply_deadlines"],
                          row["apply_restrictions"], row["apply_contact"])
     return Funder(row["ein"], row["funder"], row["city"], row["state"], row["tax_year"],
-                  policy, row["declared_total_paid"])
+                  policy, row["declared_total_paid"], row["website"] or "")
 
 
 def funders(conn: sqlite3.Connection) -> Iterator[Tuple[Funder, int]]:
@@ -129,17 +150,21 @@ def paid_grants(conn: sqlite3.Connection) -> Iterator[Tuple[Funder, Grant]]:
     """Every grant paid, from each foundation's newest readable filing, with who paid it."""
     query = f"""
         SELECT f.*, g.recipient, g.city AS grant_city, g.state AS grant_state,
-               g.amount, g.purpose, g.kind
+               g.amount, g.purpose, g.kind, g.to_person
         FROM ({NEWEST_READABLE}) f JOIN grants g ON g.object_id = f.object_id
         WHERE g.kind = ?
     """
     for row in conn.execute(query, (PAID,)):
         yield _funder(row), Grant(row["recipient"], row["grant_city"], row["grant_state"],
-                                  row["amount"], row["purpose"], row["kind"])
+                                  row["amount"], row["purpose"], row["kind"], bool(row["to_person"]))
 
 
 def mark_state_built(conn: sqlite3.Connection, state: str, today: str) -> None:
     conn.execute("INSERT OR REPLACE INTO states_built (state, finished_on) VALUES (?, ?)", (state, today))
+
+
+def mark_state_unfinished(conn: sqlite3.Connection, state: str) -> None:
+    conn.execute("DELETE FROM states_built WHERE state = ?", (state,))
 
 
 def built_states(conn: sqlite3.Connection) -> List[str]:
